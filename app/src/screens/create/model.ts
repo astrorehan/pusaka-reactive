@@ -1,12 +1,12 @@
-import { addressFrom, suggestedSatellite } from '../../lib/pusaka/chains';
-import { demoContacts, demoHeirs, demoSatellite } from '../../lib/pusaka/demo';
+import { addressFrom, satelliteFactory } from '../../lib/pusaka/chains';
+import { demoContacts, demoHeirs } from '../../lib/pusaka/demo';
 import { sharePercent } from '../../lib/format';
 import { parseFunding, availableShares } from '../../lib/pusaka/math';
 import type { Address } from 'viem';
-import type { PlanInput, SplitMode } from '../../lib/pusaka/types';
-import { EMPTY_FAMILY, faraid, FARAID_MAX_HEIRS, type Family, type FaraidResult, type Relation } from './faraid';
+import type { PlanInput, Relation, SplitMode } from '../../lib/pusaka/types';
+import { EMPTY_FAMILY, faraid, type Family, type FaraidResult } from './faraid';
 
-export const MAX_HEIRS = FARAID_MAX_HEIRS;
+export const MAX_HEIRS = 12;
 export type Step = 1 | 2 | 3;
 export type TimeUnit = 'minutes' | 'hours' | 'days';
 
@@ -24,7 +24,6 @@ export interface Draft {
   review: string;
   reviewUnit: TimeUnit;
   useSatellite: boolean;
-  satellite: string;
   funding: string;
 }
 
@@ -66,7 +65,6 @@ export function initialDraft(mode: string | null, demo: boolean): Draft {
     review: '7',
     reviewUnit: 'days',
     useSatellite: false,
-    satellite: demo ? demoSatellite : suggestedSatellite ?? '',
     funding: demo ? '0.08' : '',
   };
 }
@@ -152,11 +150,11 @@ export function heirErrors(resolved: Resolved, owner?: Address) {
   return errors;
 }
 
-export function settingsErrors(draft: Draft, owner?: Address) {
+export function settingsErrors(draft: Draft, demo: boolean, owner?: Address) {
   const errors = addressErrors('witness', draft.witnesses, owner);
   if (!periodSeconds(draft.wait, draft.waitUnit)) errors.wait = 'Choose a whole number between one minute and ten years.';
   if (!periodSeconds(draft.review, draft.reviewUnit)) errors.review = 'Choose a whole number between one minute and ten years.';
-  if (draft.useSatellite && !addressFrom(draft.satellite)) errors.satellite = 'Enter a valid Unichain Sepolia vault address.';
+  if (draft.useSatellite && !demo && !satelliteFactory) errors.satellite = 'The Unichain vault factory is unavailable in this build.';
   return errors;
 }
 
@@ -170,11 +168,15 @@ export function fundingError(draft: Draft, resolved: Resolved) {
 export function planInput(draft: Draft, resolved: Resolved): PlanInput {
   return {
     split: draft.mode,
-    heirs: resolved.heirs.map(({ address, share, name }) => ({ address: addressFrom(address)!, share, name: name.trim() || undefined })),
+    heirs: resolved.heirs.map(({ address, share, name, relation }) => ({ address: addressFrom(address)!, share, relation, name: name.trim() || undefined })),
     witnesses: draft.witnesses.map((value) => addressFrom(value)!),
     waitingPeriod: periodSeconds(draft.wait, draft.waitUnit)!,
     reviewPeriod: periodSeconds(draft.review, draft.reviewUnit)!,
-    satellite: draft.useSatellite ? addressFrom(draft.satellite) : null,
+    useSatellite: draft.useSatellite,
+    faraid: draft.mode === 'faraid' ? {
+      deceasedMale: draft.family.spouse !== 'husband',
+      siblings: draft.family.brothers + draft.family.sisters,
+    } : undefined,
     funding: parseFunding(draft.funding)!,
   };
 }

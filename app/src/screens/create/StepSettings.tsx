@@ -1,4 +1,5 @@
 import { Button } from '../../components/Button';
+import { satelliteFactory } from '../../lib/pusaka/chains';
 import { proofOfLifeNote } from '../../lib/pusaka/loops';
 import { Field } from './Field';
 import { Toggle } from './Bits';
@@ -70,14 +71,13 @@ export function StepSettings({ draft, update, vis, demo, onContinue }: Props) {
         <p>Base Sepolia is your home vault.</p>
         <Toggle label="Link a Unichain Sepolia vault" checked={draft.useSatellite}
           onChange={(useSatellite) => update((before) => ({ ...before, useSatellite }))} />
-        {draft.useSatellite && (demo ? (
-          <p className="muted cr-small">A demo vault will be linked. You can add simulated funds on the plan page.</p>
-        ) : (
-          <Field fkey="satellite" label="Unichain Sepolia vault address" value={draft.satellite} mono placeholder="0x…"
-            autoComplete="off" autoCapitalize="off" spellCheck={false} onBlur={() => vis.blur('satellite')}
-            error={vis.show('satellite')} hint="Use an existing vault with your wallet and the same heir addresses and shares."
-            onValue={(satellite) => update((before) => ({ ...before, satellite }))} />
-        ))}
+        {draft.useSatellite && (
+          <p className={`cr-small ${!demo && !satelliteFactory ? 'cr-field__error' : 'muted'}`}>
+            {demo ? 'A demo vault will be linked. You can add simulated funds on the plan page.'
+              : satelliteFactory ? 'Your wallet will create the matching vault on Unichain Sepolia before it registers the plan on Base Sepolia.'
+                : 'The Unichain vault factory is unavailable in this build.'}
+          </p>
+        )}
       </section>
       <p className="cr-small muted">{proofOfLifeNote}</p>
       <Button type="submit" block size="lg">Continue</Button>

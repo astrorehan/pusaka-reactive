@@ -1,7 +1,8 @@
 import { Activity, Clock3, GitBranch, Send } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { loops, proofOfLifeNote } from '../../lib/pusaka/loops';
-import { SplitWords, useInView } from './motion';
+import { SplitWords } from './motion';
+import { useInView } from './useInView';
 
 const ICONS = { heartbeat: Activity, claim: Clock3, payout: Send, satellite: GitBranch };
 const TITLE = 'Four loops keep the plan running.';

@@ -5,11 +5,13 @@ export type PlanStatus = 'active' | 'review' | 'distributed' | 'closed' | 'unkno
 export type Network = 'base' | 'unichain' | 'lasna';
 export type VaultNetwork = Exclude<Network, 'lasna'>;
 export type PlanAction = 'checkIn' | 'confirmClaim' | 'cancelClaim';
+export type Relation = 'husband' | 'wife' | 'father' | 'mother' | 'son' | 'daughter' | 'brother' | 'sister';
 
 export interface Heir {
   address: Address;
   share: bigint;
   name?: string;
+  relation?: Relation;
 }
 
 export interface PlanInput {
@@ -18,13 +20,14 @@ export interface PlanInput {
   witnesses: Address[];
   waitingPeriod: number;
   reviewPeriod: number;
-  satellite: Address | null;
+  useSatellite: boolean;
   funding: bigint;
+  faraid?: { deceasedMale: boolean; siblings: number };
 }
 
 export interface Witness {
   address: Address;
-  confirmed: boolean;
+  confirmed: boolean | null;
 }
 
 export interface Vault {
@@ -33,6 +36,7 @@ export interface Vault {
   balance: bigint | null;
   paidOut: boolean | null;
   paid: bigint | null;
+  payments?: Record<string, { amount: bigint; deferred: boolean }>;
 }
 
 export interface Plan {
@@ -40,6 +44,7 @@ export interface Plan {
   owner: Address;
   heirs: Heir[];
   witnesses: Witness[];
+  witnessCount: number;
   waitingPeriod: number;
   reviewPeriod: number;
   lastAlive: number;
@@ -47,6 +52,7 @@ export interface Plan {
   status: PlanStatus;
   vaults: Vault[];
   demo: boolean;
+  bequestShare?: bigint;
 }
 
 export type LoopKind = 'heartbeat' | 'claim' | 'payout' | 'satellite';

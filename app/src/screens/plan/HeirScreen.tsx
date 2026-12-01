@@ -49,9 +49,11 @@ export function HeirScreen() {
         <div className="pn-card-head"><h2 id="payout-title">Your payout by chain</h2></div>
         <ul className="pn-rows pn-heir-chains">
           {plan.vaults.map((vault) => {
-            const total = vault.paidOut ? vault.paid : vault.balance;
-            const amount = total === null || plan.status === 'closed' ? null : availableShares(total, plan.heirs)[index];
-            const timing = payoutTiming(plan, vault, view.now);
+            const payment = vault.payments?.[heir.address.toLowerCase()];
+            const amount = plan.status === 'closed' ? null : vault.paidOut
+              ? plan.demo && vault.paid !== null ? availableShares(vault.paid, plan.heirs)[index] : vault.payments ? payment?.amount ?? 0n : null
+              : vault.balance === null ? null : availableShares(vault.balance, plan.heirs, plan.bequestShare)[index];
+            const timing = payment?.deferred ? 'Automatic transfer deferred' : payoutTiming(plan, vault, view.now);
             return (
               <li key={vault.chain}>
                 <div>
@@ -61,7 +63,7 @@ export function HeirScreen() {
                 </div>
                 <div className="pn-heir-chain-amount">
                   <strong className="num">{amount == null ? '—' : formatEth(amount)}</strong>
-                  <span className="pn-note">{amount == null ? 'Amount unavailable' : vault.paidOut ? 'Received' : 'Estimated share'}</span>
+                  <span className="pn-note">{amount == null ? 'Amount unavailable' : payment?.deferred ? 'Reserved for you' : vault.paidOut ? 'Received' : 'Estimated share'}</span>
                 </div>
               </li>
             );

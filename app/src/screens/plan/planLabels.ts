@@ -21,5 +21,5 @@ export function payoutTiming(plan: Plan, vault: Vault, now: number) {
     return end > now ? `After ${formatDateTime(end * 1000)}` : 'Review ended. Awaiting Reactive.';
   }
   const earliest = Math.max(now, plan.lastAlive + plan.waitingPeriod) + plan.reviewPeriod;
-  return `Around ${formatDateTime(earliest * 1000)} if inactivity continues. A contact claim can open earlier.`;
+  return `Around ${formatDateTime(earliest * 1000)} if inactivity continues. Two contacts can open a claim earlier.`;
 }

@@ -38,7 +38,12 @@ export function usePlan(id: string) {
     now: simulated?.now ?? now,
     issue,
     loading: !!address && !demoDefault && query.isPending,
-    refresh: () => { if (demo) setRevision((revision) => revision + 1); else void query.refetch(); },
+    refresh: () => {
+      if (demo) {
+        setNow(unixNow());
+        setRevision((revision) => revision + 1);
+      } else void query.refetch();
+    },
   };
 }
 

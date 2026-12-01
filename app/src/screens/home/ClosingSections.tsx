@@ -1,6 +1,7 @@
 import { ArrowRight, Link2 } from 'lucide-react';
 import { Button, ButtonLink } from '../../components/Button';
-import { SplitWords, useInView } from './motion';
+import { SplitWords } from './motion';
+import { useInView } from './useInView';
 import { BASE } from '../../lib/asset';
 import { HEIRS } from './payoutHeirs';
 

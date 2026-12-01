@@ -29,7 +29,7 @@ export function addressFrom(value: string | undefined): Address | null {
 }
 
 export const registry = addressFrom(import.meta.env.VITE_REGISTRY_ADDRESS);
-export const suggestedSatellite = addressFrom(import.meta.env.VITE_SATELLITE_VAULT_ADDRESS);
+export const satelliteFactory = addressFrom(import.meta.env.VITE_SATELLITE_FACTORY_ADDRESS);
 export const reactiveContract = addressFrom(import.meta.env.VITE_REACTIVE_ADDRESS);
 export const demoDefault = import.meta.env.VITE_DEMO === '1' || !registry;
 

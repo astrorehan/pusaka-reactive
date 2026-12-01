@@ -35,7 +35,7 @@ export function LoopTimeline({ traces, demo, loading, incomplete, retry }: {
       </div>
       <p className="pn-note">Origin transaction → Reactive transaction → callback.</p>
       {demo ? <p className="pn-note">Demo timings are simulated. Open the network links to explore each chain.</p>
-        : <p className="pn-note">Times come from transaction block timestamps. Linked evidence fills in the origin and Reactive transactions where available.</p>}
+        : <p className="pn-note">Elapsed times come from transaction block timestamps. Older or ambiguous traces may need linked evidence.</p>}
       {incomplete && <p className="pn-note" role="status">Some transaction history is temporarily unavailable.</p>}
       {loading && <p className="pn-note" role="status">Loading transaction history…</p>}
       {!loading && !traces.length && <p className="pn-note">The timeline fills as Reactive completes each step.</p>}

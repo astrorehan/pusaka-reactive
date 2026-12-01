@@ -8,7 +8,8 @@ import { ArrowRight, Check, Clock3, Hand } from 'lucide-react';
 import { CountdownRing } from '../plan/CountdownRing';
 import { formatDay } from '../plan/time';
 import { useMedia } from '../../components/useMedia';
-import { SplitWords, useInView } from './motion';
+import { SplitWords } from './motion';
+import { useInView } from './useInView';
 import { BASE } from '../../lib/asset';
 import { HEIRS } from './payoutHeirs';
 

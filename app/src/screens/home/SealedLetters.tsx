@@ -10,7 +10,8 @@ import { Logo } from '../../components/Logo';
 import { useMedia } from '../../components/useMedia';
 import { FamilyFace } from './FamilyCards';
 import { FAMILIES, KAWUNG, TITLE, type Family } from './familyPlans';
-import { SplitWords, useInView } from './motion';
+import { SplitWords } from './motion';
+import { useInView } from './useInView';
 import './sealed-letters.css';
 
 const FROM_TILT = [-5, 2, 6];

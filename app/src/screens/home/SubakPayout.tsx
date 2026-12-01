@@ -8,7 +8,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { Hand, Send } from 'lucide-react';
 import { Logo } from '../../components/Logo';
 import { useMedia } from '../../components/useMedia';
-import { SplitWords, useInView } from './motion';
+import { SplitWords } from './motion';
+import { useInView } from './useInView';
 import { Fireflies } from './NightPayout';
 import { HEIRS, POT } from './payoutHeirs';
 import { NIGHT_SUB, NIGHT_TITLE, PINNED_QUERY } from './landingCopy';

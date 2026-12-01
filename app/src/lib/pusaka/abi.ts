@@ -1,39 +1,76 @@
 import { parseAbi } from 'viem';
 
-// Provisional interfaces. Reconcile the signatures, state values and event fields with contracts/abi before deployment.
+// Provisional ABI subset synchronized with the contract sources. Replace with the matching deployment artifacts once published.
+const shareTypes = [
+  'struct ShareHeir { address account; uint256 share; uint8 relation; }',
+  'struct Bequest { address recipient; uint256 share; }',
+  'struct FaraidOptions { bool deceasedMale; uint8 siblings; bool otherRelatives; bool raddToSpouse; }',
+  'struct SharesConfig { uint8 strategy; ShareHeir[] heirs; Bequest bequest; FaraidOptions faraid; }',
+  'struct Distribution { address[] heirs; uint256[] weights; uint256 scale; Bequest bequest; }',
+] as const;
+
+const commonVault = [
+  'function owner() view returns (address)',
+  'function planId() view returns (bytes32)',
+  'function distributionHash() view returns (bytes32)',
+  'function distribution() view returns (Distribution)',
+  'function fundCallbacks() payable',
+  'function withdraw(address token, uint256 amount)',
+  'function deferred(address token, address recipient) view returns (uint256)',
+  'event AssetPaid(address indexed token, address indexed recipient, uint256 amount, bool deferred)',
+] as const;
+
 export const registryAbi = parseAbi([
-  'function isPlan(address plan) view returns (bool)',
-  'function createPlan(address[] heirs, uint256[] shares, address[3] witnesses, uint64 waitingPeriod, uint64 reviewPeriod, address satelliteVault) payable returns (address plan)',
-  'event PlanRegistered(address indexed plan, address indexed owner, address satelliteVault, uint64 waitingPeriod, uint64 reviewPeriod)',
+  ...shareTypes,
+  'struct PlanConfig { SharesConfig shares; address[3] witnesses; uint64 inactivityPeriod; uint64 reviewPeriod; address[] tokens; }',
+  'function createPlan(PlanConfig config, bytes32 salt, address satellite) payable returns (address plan)',
+  'function latestPlan(address account) view returns (address)',
+  'function plans(bytes32 planId) view returns (address)',
+  'function reactiveSender() view returns (address)',
+  'function previewDistribution(SharesConfig shares) pure returns (Distribution split, uint256[] heirSharesWad, uint8 faraidFlags, bytes32 distributionHash)',
+  'event PlanRegistered(address indexed plan, address indexed owner, bytes32 indexed planId, uint64 inactivityPeriod, uint64 reviewPeriod, uint64 deadline, address satellite, bytes32 distributionHash, address[3] baseTokens, address[3] unichainTokens)',
 ]);
 
 export const planAbi = parseAbi([
-  'function owner() view returns (address)',
-  'function getHeirs() view returns (address[] accounts, uint256[] shares)',
-  'function getWitnesses() view returns (address[3])',
-  'function hasConfirmed(address witness) view returns (bool)',
-  'function waitingPeriod() view returns (uint64)',
+  ...shareTypes,
+  ...commonVault,
+  'struct Summary { uint8 status; uint8 claimReason; uint64 revision; uint64 lastHeartbeat; uint64 deadline; uint64 triggeredAt; uint64 reviewEndsAt; uint64 distributedAt; uint8 witnessCount; }',
+  'function summary() view returns (Summary)',
+  'function inactivityPeriod() view returns (uint64)',
   'function reviewPeriod() view returns (uint64)',
-  'function lastAlive() view returns (uint64)',
-  'function state() view returns (uint8)',
-  'function claimOpenedAt() view returns (uint64)',
-  'function satelliteVault() view returns (address)',
-  'function distributedAmount() view returns (uint256)',
+  'function satellite() view returns (address)',
+  'function witnesses(uint256 index) view returns (address)',
   'function checkIn()',
-  'function confirmClaim()',
-  'function cancelClaim()',
-  'function withdraw()',
-  'event Heartbeat(uint64 timestamp, bool automatic)',
-  'event ClaimOpened(uint64 timestamp, bool byContacts)',
-  'event ClaimCancelled(uint64 timestamp)',
-  'event Distributed(uint256 amount)',
+  'function confirmWitness()',
+  'function triggerByInactivity(address reactive, uint64 revision)',
+  'function finalize(address reactive, uint64 revision)',
+  'event PlanCreated(address indexed owner, bytes32 indexed distributionHash, uint64 deadline)',
+  'event Heartbeat(uint64 indexed revision, uint64 at, uint64 deadline, uint256 originChainId, bytes32 originTxHash)',
+  'event ClaimOpened(uint64 indexed revision, uint64 triggeredAt, uint64 reviewEndsAt, uint8 reason)',
+  'event ClaimCancelled(uint64 indexed revision, uint64 at)',
+  'event WitnessConfirmed(address indexed witness, uint64 indexed revision, uint8 count)',
+  'event Distributed(uint64 indexed revision, uint64 at, bytes32 distributionHash)',
+]);
+
+export const satelliteFactoryAbi = parseAbi([
+  ...shareTypes,
+  'function createVault(bytes32 salt, SharesConfig shares, address[] tokens) payable returns (address vault)',
+  'function vaults(bytes32 planId) view returns (address)',
+  'function reactiveSender() view returns (address)',
+  'event VaultCreated(address indexed vault, address indexed owner, bytes32 indexed planId, bytes32 distributionHash)',
 ]);
 
 export const satelliteAbi = parseAbi([
-  'function owner() view returns (address)',
-  'function getHeirs() view returns (address[] accounts, uint256[] shares)',
-  'function paid() view returns (bool)',
-  'function distributedAmount() view returns (uint256)',
-  'function payout(address reactiveSender)',
-  'event PaidOut(uint256 amount)',
+  ...shareTypes,
+  ...commonVault,
+  'function status() view returns (uint8)',
+  'function payout(address reactive, bytes32 homePlanId, bytes32 homeDistributionHash)',
+  'event SatelliteDistributed(bytes32 indexed planId, bytes32 indexed distributionHash, uint64 at)',
+]);
+
+export const reactiveAbi = parseAbi([
+  'struct LogRecord { uint256 chainId; address contractAddress; uint256 topic0; uint256 topic1; uint256 topic2; uint256 topic3; bytes data; uint256 blockNumber; uint256 opCode; uint256 blockHash; uint256 txHash; uint256 logIndex; }',
+  'function react(LogRecord log)',
+  'event CallbackQueued(address indexed plan, address indexed recipient, bytes4 indexed selector, uint256 chainId)',
+  'event HeartbeatQueued(address indexed plan, uint256 indexed originChainId, bytes32 indexed originTxHash, uint64 observedAt)',
 ]);

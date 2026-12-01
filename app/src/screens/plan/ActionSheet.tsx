@@ -13,7 +13,7 @@ import { availableShares, parseFunding } from '../../lib/pusaka/math';
 import type { Plan, PlanAction, VaultNetwork } from '../../lib/pusaka/types';
 import { useTransaction } from '../../lib/pusaka/useTransaction';
 
-export type Action = PlanAction | { fund: VaultNetwork };
+export type Action = PlanAction | { fund: VaultNetwork; fees?: boolean };
 
 const COPY = {
   checkIn: { title: 'Check in', description: 'Restart the waiting time. A check-in also stops an open claim.', done: 'Check-in confirmed.' },
@@ -22,23 +22,28 @@ const COPY = {
 };
 
 function actionKey(plan: Plan, action: Action) {
-  return `pusaka-action:${plan.id.toLowerCase()}:${typeof action === 'object' ? `fund-${action.fund}` : action}`;
+  return `pusaka-action:${plan.id.toLowerCase()}:${typeof action === 'object' ? `${action.fees ? 'fees' : 'fund'}-${action.fund}` : action}`;
 }
 
 interface Props {
   open: boolean;
   plan: Plan;
+  now: number;
   action: Action;
   onClose(): void;
   onSaved(label: string, network: VaultNetwork, hash?: Hash): void;
 }
 
-export function ActionSheet({ open, plan, action, onClose, onSaved }: Props) {
+export function ActionSheet({ open, plan, now, action, onClose, onSaved }: Props) {
   const { address } = useConnection();
   const network = typeof action === 'object' ? action.fund : 'base';
   const funding = typeof action === 'object';
+  const fees = typeof action === 'object' && action.fees === true;
+  const vault = plan.vaults.find(({ chain }) => chain === network);
   const copy = typeof action === 'object' ? {
-    title: `Fund on ${networks[network].label}`, description: 'Send test ETH from your wallet to this plan’s vault.', done: 'Vault funding confirmed.',
+    title: fees ? `Fund callback fees on ${networks[network].label}` : `Fund on ${networks[network].label}`,
+    description: fees ? 'Deposit test ETH into the vault’s Reactive callback reserve.' : 'Send test ETH from your wallet to this plan’s vault.',
+    done: fees ? 'Callback fee deposit confirmed.' : 'Vault funding confirmed.',
   } : COPY[action];
   const [value, setValue] = useState('');
   const [issue, setIssue] = useState<string | null>(null);
@@ -46,11 +51,12 @@ export function ActionSheet({ open, plan, action, onClose, onSaved }: Props) {
   const form = useId();
   const amountField = useId();
   const owner = !!address && isAddressEqual(address, plan.owner);
-  const contact = !!address && plan.witnesses.some((item) => !item.confirmed && isAddressEqual(address, item.address));
+  const contact = !!address && plan.witnesses.some((item) => item.confirmed !== true && isAddressEqual(address, item.address));
   const eligible = plan.demo || (action === 'confirmClaim' ? contact : owner);
-  const available = action === 'cancelClaim' ? plan.status === 'review'
-    : action === 'checkIn' ? plan.status === 'review' || plan.status === 'active'
-      : plan.status === 'active';
+  const beforeReviewEnds = plan.status === 'review' && plan.claimOpenedAt !== null && plan.claimOpenedAt + plan.reviewPeriod > now;
+  const available = action === 'cancelClaim' ? beforeReviewEnds
+    : action === 'checkIn' ? plan.status === 'active' || beforeReviewEnds
+      : plan.status === 'active' || (fees && (plan.status === 'review' || (plan.status === 'distributed' && network === 'unichain' && vault?.paidOut === false)));
 
   async function submit() {
     if (!tx.hash && (!eligible || !available)) return;
@@ -58,8 +64,7 @@ export function ActionSheet({ open, plan, action, onClose, onSaved }: Props) {
     const amount = funding && !tx.hash ? parseFunding(value) : null;
     if (funding && !tx.hash) {
       if (amount === null) { setIssue('Enter a positive ETH amount with up to 18 decimal places.'); return; }
-      const balance = plan.vaults.find(({ chain }) => chain === network)?.balance ?? 0n;
-      if (availableShares(balance + amount, plan.heirs).some((share) => share === 0n)) {
+      if (!fees && availableShares((vault?.balance ?? 0n) + amount, plan.heirs, plan.bequestShare).some((share) => share === 0n)) {
         setIssue('Increase the funding so every heir receives a share.');
         return;
       }
@@ -72,7 +77,7 @@ export function ActionSheet({ open, plan, action, onClose, onSaved }: Props) {
       return;
     }
     const receipt = await tx.run(
-      () => typeof action === 'object' ? fundPlanVault(plan, network, amount!, address!) : submitPlanAction(plan, action, address!),
+      () => typeof action === 'object' ? fundPlanVault(plan, network, amount!, address!, fees) : submitPlanAction(plan, action, address!),
       (hash, replace) => waitForTransaction(network, hash, replace),
     );
     if (receipt) onSaved(copy.done, network, receipt.transactionHash);

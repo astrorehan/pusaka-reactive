@@ -10,6 +10,7 @@ import { QrCode } from '../../components/QrCode';
 import { Sheet } from '../../components/Sheet';
 import { StateMessage } from '../../components/StateMessage';
 import { formatEth, shortAddress } from '../../lib/format';
+import { transactionError } from '../../lib/pusaka/adapter';
 import { addressUrl, networks, transactionUrl } from '../../lib/pusaka/chains';
 import { changeDemo, resetExample } from '../../lib/pusaka/demo';
 import { proofOfLifeNote } from '../../lib/pusaka/loops';
@@ -84,12 +85,14 @@ function PlanDetail({ plan, view }: { plan: Plan; view: View }) {
   const [dialog, setDialog] = useState<{ action: Action; open: boolean; version: number } | null>(null);
   const [share, setShare] = useState(false);
   const [message, setMessage] = useState<Toast | null>(null);
+  const [demoIssue, setDemoIssue] = useState<string | null>(null);
   const timeline = useTimeline(plan);
   const owner = plan.demo || (!!address && isAddressEqual(address, plan.owner));
   const witness = !!address && plan.witnesses.some((contact) => isAddressEqual(address, contact.address) && !contact.confirmed);
-  const canCheckIn = (plan.status === 'active' || plan.status === 'review') && (owner || !address);
+  const reviewEnd = reviewDeadline(plan);
+  const canCheckIn = (plan.status === 'active' || (plan.status === 'review' && reviewEnd !== null && reviewEnd > view.now)) && (owner || !address);
   const canFund = plan.status === 'active' && (owner || !address);
-  const confirmed = plan.witnesses.filter((contact) => contact.confirmed).length;
+  const confirmed = plan.witnessCount;
   const planLink = new URL(planPath(plan.id), window.location.origin).href;
 
   function closeDialog() { setDialog((current) => current && { ...current, open: false }); }
@@ -106,6 +109,18 @@ function PlanDetail({ plan, view }: { plan: Plan; view: View }) {
     closeDialog();
     refresh();
   }
+  function runDemo(operation: 'advance' | 'transfer' | 'reset') {
+    setDemoIssue(null);
+    try {
+      if (operation === 'reset') {
+        setMessage(null);
+        resetExample();
+      } else changeDemo(plan.id, operation);
+    } catch (error) {
+      setDemoIssue(transactionError(error));
+    }
+    refresh();
+  }
 
   return (
     <div className="pn enter">
@@ -120,12 +135,13 @@ function PlanDetail({ plan, view }: { plan: Plan; view: View }) {
         <aside className="pn-demo" aria-label="Demo controls">
           <p><strong>Demo mode</strong> <span>Events and balances are simulated.</span></p>
           <div className="pn-actions">
-            {(plan.status === 'active' || plan.status === 'review') && (
-              <Button type="button" variant="secondary" icon={<Activity />} onClick={() => { changeDemo(plan.id, 'transfer'); refresh(); }}>Simulate token transfer</Button>
+            {canCheckIn && (
+              <Button type="button" variant="secondary" icon={<Activity />} onClick={() => runDemo('transfer')}>Simulate token transfer</Button>
             )}
-            {view.simulated?.next != null && <Button type="button" onClick={() => { changeDemo(plan.id, 'advance'); refresh(); }}>Advance to next event</Button>}
-            {plan.id === 'demo' && <Button type="button" variant="ghost" onClick={() => { setMessage(null); resetExample(); refresh(); }}>Reset demo</Button>}
+            {view.simulated?.next != null && <Button type="button" onClick={() => runDemo('advance')}>Advance to next event</Button>}
+            {plan.id === 'demo' && <Button type="button" variant="ghost" onClick={() => runDemo('reset')}>Reset demo</Button>}
           </div>
+          {demoIssue && <p className="pn-error" role="alert">{demoIssue}</p>}
         </aside>
       )}
       {view.issue && <p className="pn-error" role="status">Couldn’t refresh the plan. {view.issue}</p>}
@@ -163,14 +179,20 @@ function PlanDetail({ plan, view }: { plan: Plan; view: View }) {
                 <li key={vault.chain} className="pn-vault">
                   <div>
                     <strong>{networks[vault.chain].label}</strong>
-                    <p className="pn-note">{vault.paidOut ? vault.paid === null ? 'Payout complete' : `${formatEth(vault.paid)} paid`
+                    <p className="pn-note">{vault.paidOut ? vault.paid === null ? 'Payout processed' : `${formatEth(vault.paid)} allocated`
                       : vault.balance === null ? 'Balance unavailable' : formatEth(vault.balance)}</p>
                     <AddressLabel address={vault.address} chain={vault.chain} demo={plan.demo} label={`Copy ${networks[vault.chain].label} vault address`} />
                   </div>
-                  {canFund && <Button type="button" variant="secondary" onClick={() => openAction({ fund: vault.chain })}>Fund vault</Button>}
+                  <div className="pn-actions">
+                    {canFund && <Button type="button" variant="secondary" onClick={() => openAction({ fund: vault.chain })}>Fund vault</Button>}
+                    {!plan.demo && (owner || !address) && !vault.paidOut
+                      && (plan.status === 'active' || plan.status === 'review' || (plan.status === 'distributed' && vault.chain === 'unichain'))
+                      && <Button type="button" variant="ghost" onClick={() => openAction({ fund: vault.chain, fees: true })}>Fund callback fees</Button>}
+                  </div>
                 </li>
               ))}
             </ul>
+            {!plan.demo && <p className="pn-note">Reactive callbacks use a separate ETH reserve for each vault.</p>}
           </section>
           <section className="pn-card" aria-labelledby="contacts-title">
             <div className="pn-card-head"><h2 id="contacts-title">Trusted contacts</h2><span className="muted">{confirmed} of 2 needed</span></div>
@@ -179,7 +201,9 @@ function PlanDetail({ plan, view }: { plan: Plan; view: View }) {
                 <li key={contact.address} className="pn-contact">
                   <div><strong>Contact {index + 1}</strong><AddressLabel address={contact.address} chain="base" demo={plan.demo}
                     label={`Copy contact ${index + 1} address`} /></div>
-                  <span className={contact.confirmed ? 'pn-confirmed' : 'muted'}>{contact.confirmed ? 'Confirmed' : 'Awaiting confirmation'}</span>
+                  <span className={contact.confirmed ? 'pn-confirmed' : 'muted'}>
+                    {contact.confirmed ? 'Confirmed' : contact.confirmed === null ? 'Confirmation unavailable' : 'Awaiting confirmation'}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -193,7 +217,7 @@ function PlanDetail({ plan, view }: { plan: Plan; view: View }) {
       <LoopTimeline traces={view.simulated?.traces ?? timeline.data?.traces ?? []} demo={plan.demo}
         loading={!plan.demo && timeline.isPending} incomplete={!!timeline.data?.incomplete || timeline.isError}
         retry={() => { void timeline.refetch(); }} />
-      {dialog && <ActionSheet key={dialog.version} open={dialog.open} plan={plan} action={dialog.action} onClose={closeDialog} onSaved={showSaved} />}
+      {dialog && <ActionSheet key={dialog.version} open={dialog.open} plan={plan} now={view.now} action={dialog.action} onClose={closeDialog} onSaved={showSaved} />}
       <Sheet open={share} onClose={() => setShare(false)} title="Share this plan" size="sm">
         <div className="pn-share">
           <QrCode value={planLink} label="QR code for the plan link" copyValue={planLink} />

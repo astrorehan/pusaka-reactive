@@ -21,7 +21,6 @@ export interface Family {
 
 export const EMPTY_FAMILY: Family = { spouse: 'none', wives: 1, father: false, mother: false, sons: 0, daughters: 0, brothers: 0, sisters: 0 };
 
-export type Relation = 'husband' | 'wife' | 'father' | 'mother' | 'son' | 'daughter' | 'brother' | 'sister';
 
 export interface FaraidHeir {
   /** stable key, e.g. 'son-2', so typed names survive family changes */
@@ -207,3 +206,4 @@ export function faraid(input: Family): FaraidResult {
 
   return { ok: true, heirs, total, excluded, adjustment };
 }
+import type { Relation } from '../../lib/pusaka/types';

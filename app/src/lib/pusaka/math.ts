@@ -1,6 +1,8 @@
 import { maxUint256, parseEther } from 'viem';
 import type { Heir, Plan } from './types';
 
+export const WAD = 10n ** 18n;
+
 export function parseFunding(value: string): bigint | null {
   const clean = value.trim();
   if (!/^(?:\d{1,60}(?:\.\d{0,18})?|\.\d{1,18})$/.test(clean)) return null;
@@ -8,13 +10,14 @@ export function parseFunding(value: string): bigint | null {
   return wei > 0n && wei <= maxUint256 ? wei : null;
 }
 
-export function availableShares(amount: bigint, heirs: Pick<Heir, 'share'>[]) {
+export function availableShares(amount: bigint, heirs: Pick<Heir, 'share'>[], bequestShare = 0n) {
   const total = heirs.reduce((sum, heir) => sum + heir.share, 0n);
   if (total <= 0n) return [];
-  let remaining = amount;
+  const inherited = amount - (amount * bequestShare) / WAD;
+  let remaining = inherited;
   return heirs.map(({ share }, i) => {
     if (i === heirs.length - 1) return remaining;
-    const part = (amount * share) / total;
+    const part = (inherited * share) / total;
     remaining -= part;
     return part;
   });

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { WagmiProvider } from 'wagmi';
 import { RouterProvider } from 'react-router-dom';
 import './index.css';
-import { router } from './router';
+import { router } from './router.ts';
 import { applyTheme, getTheme } from './lib/theme';
 import { walletConfig } from './lib/pusaka/wagmi';
 

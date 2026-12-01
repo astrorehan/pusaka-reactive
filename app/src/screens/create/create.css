@@ -438,3 +438,4 @@
 .cr-review-contacts li { display: flex; gap: var(--space-2); }
 .cr-mode-link { margin-bottom: var(--space-4); }
 .cr-public { margin-top: var(--space-4); }
+.cr-tx-link { display: inline-flex; width: fit-content; align-items: center; gap: 4px; text-underline-offset: 3px; }

@@ -1,5 +1,5 @@
 import { parseEther, type Address } from 'viem';
-import { unixNow } from './math';
+import { reviewDeadline, unixNow } from './math';
 import type { LoopKind, LoopTrace, Network, Plan, PlanAction, PlanInput, VaultNetwork } from './types';
 
 function demoAddress(index: number): Address {
@@ -71,7 +71,7 @@ function newDemo(input: PlanInput, address: Address, lastAlive: number): DemoRec
 export function resetExample(now = unixNow()) {
   const record = newDemo({
     heirs: demoHeirs, split: 'custom', witnesses: demoContacts, ...demoPeriods,
-    satellite: demoSatellite, funding: parseEther('0.08'),
+    useSatellite: true, funding: parseEther('0.08'),
   }, demoAddress(4095), now - 85);
   record.remote = String(parseEther('0.04'));
   record.history = [trace('heartbeat', 'unichain', record.lastAlive - 4, 'base', 4)];
@@ -108,6 +108,7 @@ function snapshot(id: string, record: DemoRecord, realTime: number) {
     owner: demoOwner,
     heirs: input.heirs.map((heir) => ({ ...heir, share: BigInt(heir.share) })),
     witnesses: input.witnesses.map((address) => ({ address, confirmed: record.confirmations.includes(address) })),
+    witnessCount: record.confirmations.length,
     waitingPeriod: input.waitingPeriod,
     reviewPeriod: input.reviewPeriod,
     lastAlive,
@@ -115,8 +116,8 @@ function snapshot(id: string, record: DemoRecord, realTime: number) {
     status,
     vaults: [
       { chain: 'base', address: record.address, balance: homePaid ? 0n : funding, paid: homePaid ? funding : null, paidOut: homePaid },
-      ...(input.satellite ? [{
-        chain: 'unichain' as const, address: input.satellite, balance: satellitePaid ? 0n : remote, paid: satellitePaid ? remote : null, paidOut: satellitePaid,
+      ...((input.useSatellite || ('satellite' in input && !!input.satellite)) ? [{
+        chain: 'unichain' as const, address: demoSatellite, balance: satellitePaid ? 0n : remote, paid: satellitePaid ? remote : null, paidOut: satellitePaid,
       }] : []),
     ],
     demo: true,
@@ -125,12 +126,12 @@ function snapshot(id: string, record: DemoRecord, realTime: number) {
   if (now >= openAt && record.claimByContacts === null) traces.push(trace('claim', 'lasna', openAt - 3, 'base'));
   if (homePaid) {
     traces.push(trace('payout', 'lasna', finalizeAt - 3, 'base'));
-    if (input.satellite) {
+    if (plan.vaults.length > 1) {
       const crossChain = trace('satellite', 'base', finalizeAt, 'unichain', 5);
       traces.push(now >= satelliteAt ? crossChain : { ...crossChain, callback: undefined });
     }
   }
-  return { plan, traces: traces.reverse(), now, next: now < openAt ? openAt : now < finalizeAt ? finalizeAt : input.satellite && !satellitePaid ? satelliteAt : null };
+  return { plan, traces: traces.reverse(), now, next: now < openAt ? openAt : now < finalizeAt ? finalizeAt : plan.vaults.length > 1 && !satellitePaid ? satelliteAt : null };
 }
 
 export function readDemo(id: string, now = unixNow()) {
@@ -150,7 +151,7 @@ export function changeDemo(id: string, operation: DemoOperation) {
   } else if (typeof operation === 'object') {
     if (plan.status !== 'active') throw new Error('Funding is available while the plan is active.');
     if (operation.fund === 'base') record.input.funding = String(BigInt(record.input.funding) + operation.amount);
-    else if (record.input.satellite) record.remote = String(BigInt(record.remote) + operation.amount);
+    else if (plan.vaults.length > 1) record.remote = String(BigInt(record.remote) + operation.amount);
   } else if (operation === 'confirmClaim') {
     const pending = plan.witnesses.find((contact) => !contact.confirmed);
     if (plan.status !== 'active' || !pending) throw new Error('The claim is already open.');
@@ -158,6 +159,8 @@ export function changeDemo(id: string, operation: DemoOperation) {
     if (record.confirmations.length >= 2) record.claimByContacts = now;
   } else {
     if (plan.status !== 'active' && plan.status !== 'review') throw new Error('The payout is complete.');
+    const end = reviewDeadline(plan);
+    if (plan.status === 'review' && end !== null && now >= end) throw new Error('The review period has ended.');
     record.history = traces.slice().reverse();
     if (operation === 'transfer') {
       const activity = trace('heartbeat', 'unichain', now - 4, 'base', 4);

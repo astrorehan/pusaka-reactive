@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useConnection } from 'wagmi';
 import { Button } from '../../components/Button';
-import { confirmPlan, submitPlan } from '../../lib/pusaka/adapter';
-import { demoDefault, registry } from '../../lib/pusaka/chains';
+import { isAddressEqual, type Address, type Hash } from 'viem';
+import { confirmPlan, confirmSatellite, newPlanSalt, readPreparedVault, submitPlan, submitSatellite, transactionError } from '../../lib/pusaka/adapter';
+import { demoDefault, registry, satelliteFactory } from '../../lib/pusaka/chains';
 import { createDemoPlan, demoOwner } from '../../lib/pusaka/demo';
 import { planPath } from '../../lib/pusaka/paths';
 import { useTransaction } from '../../lib/pusaka/useTransaction';
-import { Notice } from './Bits';
 import { Progress } from './Progress';
 import { StepHeirs } from './StepHeirs';
 import { StepSettings } from './StepSettings';
 import { StepReview } from './StepReview';
-import { fillExample, fundingError, heirErrors, initialDraft, planInput, resolve, settingsErrors, type Step, type Vis } from './model';
+import { fillExample, fundingError, heirErrors, initialDraft, planInput, resolve, settingsErrors, type Draft, type Step, type Vis } from './model';
 import './create.css';
 
 const TITLES = {
@@ -20,6 +20,22 @@ const TITLES = {
   2: ['Set timing and contacts', 'Pick how long to wait, how long to review a claim, and who you trust to confirm it.'],
   3: ['Review and fund your plan', 'Check your shares and add the initial Base Sepolia deposit.'],
 };
+
+type SavedDraft = { draft: Draft; salt: Hash; owner: Address };
+
+function readDraft(key: string): SavedDraft | null {
+  try {
+    const value = sessionStorage.getItem(key);
+    return value ? JSON.parse(value) as SavedDraft : null;
+  } catch { return null; }
+}
+
+function saveDraft(key: string, value: SavedDraft | null) {
+  try {
+    if (value) sessionStorage.setItem(key, JSON.stringify(value));
+    else sessionStorage.removeItem(key);
+  } catch { /* The open wizard can still recover its submission. */ }
+}
 
 export function CreateScreen() {
   const [params] = useSearchParams();
@@ -31,9 +47,16 @@ function CreateWizard({ demo, initialSplit }: { demo: boolean; initialSplit: str
   const navigate = useNavigate();
   const { address } = useConnection();
   const owner = demo ? demoOwner : address;
-  const tx = useTransaction(demo ? undefined : `pusaka-register:${registry}`);
-  const [step, setStep] = useState<Step>(tx.hash ? 3 : 1);
-  const [draft, setDraft] = useState(() => initialDraft(initialSplit, demo));
+  const draftKey = `pusaka-create-v2:${registry}`;
+  const [saved] = useState(() => demo ? null : readDraft(draftKey));
+  const [salt, setSalt] = useState(() => saved?.salt ?? newPlanSalt());
+  const [submissionOwner, setSubmissionOwner] = useState(saved?.owner);
+  const homeTx = useTransaction(demo ? undefined : `pusaka-register:${registry}`);
+  const satelliteTx = useTransaction(demo ? undefined : `pusaka-vault:${satelliteFactory}`);
+  const [step, setStep] = useState<Step>(homeTx.hash || satelliteTx.hash || saved ? 3 : 1);
+  const [draft, setDraft] = useState(() => saved?.draft ?? initialDraft(initialSplit, demo));
+  const publishing = useRef(false);
+  const [running, setRunning] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [attempted, setAttempted] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -43,7 +66,7 @@ function CreateWizard({ demo, initialSplit }: { demo: boolean; initialSplit: str
 
   const resolved = resolve(draft);
   const heirs = heirErrors(resolved, owner);
-  const settings = settingsErrors(draft, owner);
+  const settings = settingsErrors(draft, demo, owner);
   const amountError = fundingError(draft, resolved);
   const stepErrors = step === 1 ? heirs : settings;
   const vis: Vis = {
@@ -52,6 +75,11 @@ function CreateWizard({ demo, initialSplit }: { demo: boolean; initialSplit: str
   };
 
   function go(next: Step) {
+    if (next < 3 && !demo) {
+      saveDraft(draftKey, null);
+      setSalt(newPlanSalt());
+      setSubmissionOwner(undefined);
+    }
     setStep(next);
     setAttempted(false);
     setTouched({});
@@ -73,10 +101,15 @@ function CreateWizard({ demo, initialSplit }: { demo: boolean; initialSplit: str
   }
 
   async function publish() {
-    if (!tx.hash && (!owner || Object.keys(heirs).length || Object.keys(settings).length || amountError)) {
+    if (publishing.current) return;
+    if (!homeTx.hash && (!owner || Object.keys(heirs).length || Object.keys(settings).length || amountError)) {
       setAttempted(true);
       if (Object.keys(heirs).length) setLocalError('Review your heir addresses and shares before creating the plan.');
       else if (Object.keys(settings).length) setLocalError('Review your contacts, timers, and vault before creating the plan.');
+      return;
+    }
+    if (!homeTx.hash && submissionOwner && (!owner || !isAddressEqual(submissionOwner, owner))) {
+      setLocalError('Reconnect the wallet that started this plan, or go back to start a fresh submission.');
       return;
     }
     setLocalError(null);
@@ -84,13 +117,36 @@ function CreateWizard({ demo, initialSplit }: { demo: boolean; initialSplit: str
       void navigate(planPath(createDemoPlan(planInput(draft, resolved))), { replace: true });
       return;
     }
-    const address = await tx.run(() => submitPlan(planInput(draft, resolved), owner!), confirmPlan);
-    if (address) void navigate(planPath(address), { replace: true });
+    publishing.current = true;
+    setRunning(true);
+    try {
+      const input = homeTx.hash ? null : planInput(draft, resolved);
+      if (input && owner) {
+        setSubmissionOwner(owner);
+        saveDraft(draftKey, { draft, salt, owner });
+      }
+      let vault = null;
+      if (input?.useSatellite) {
+        vault = satelliteTx.hash ? null : await readPreparedVault(owner!, salt);
+        if (!vault) vault = await satelliteTx.run(() => submitSatellite(input, owner!, salt), confirmSatellite) ?? null;
+        if (!vault) return;
+      }
+      const result = await homeTx.run(() => submitPlan(input!, owner!, salt, vault), confirmPlan);
+      if (result) {
+        saveDraft(draftKey, null);
+        void navigate(planPath(result), { replace: true });
+      }
+    } catch (error) {
+      setLocalError(transactionError(error));
+    } finally {
+      publishing.current = false;
+      setRunning(false);
+    }
   }
 
   return (
     <div className="cr enter">
-      <Progress step={step} onStep={go} onBack={step > 1 && !tx.busy && !tx.hash ? () => go(step === 3 ? 2 : 1) : undefined} />
+      <Progress step={step} onStep={go} onBack={step > 1 && !running && !homeTx.hash && !satelliteTx.hash ? () => go(step === 3 ? 2 : 1) : undefined} />
       <header className="cr-head">
         <h1 ref={headline} tabIndex={-1} className="cr-head__title">{TITLES[step][0]}</h1>
         <p className="cr-head__sub">{TITLES[step][1]}</p>
@@ -107,13 +163,13 @@ function CreateWizard({ demo, initialSplit }: { demo: boolean; initialSplit: str
         {attempted && Object.keys(heirs).length > 0 && <p className="sr-only" role="alert">Check the heir details.</p>}
       </>}
       {step === 2 && <StepSettings draft={draft} update={setDraft} vis={vis} demo={demo} onContinue={onContinue} />}
-      {step === 3 && <StepReview draft={draft} resolved={resolved} demo={demo} account={owner} busy={tx.busy} hash={tx.hash}
-        error={localError ?? tx.error} fundingError={attempted ? amountError : undefined}
+      {step === 3 && <StepReview draft={draft} resolved={resolved} demo={demo} account={owner} busy={running}
+        hash={homeTx.hash} vaultHash={satelliteTx.hash}
+        error={localError ?? homeTx.error ?? satelliteTx.error} fundingError={attempted ? amountError : undefined}
         onAmount={(funding) => { setAttempted(false); setDraft((before) => ({ ...before, funding })); }}
         onEdit={go} onSubmit={() => void publish()} />}
       {step === 2 && attempted && Object.keys(settings).length > 0 && <p className="sr-only" role="alert">Check the plan timing and contacts.</p>}
-      {step === 3 && !tx.hash && !demo && <p className="cr-public cr-small muted">Addresses and shares are public on-chain. Names appear only in this review.</p>}
-      {step === 3 && !amountError && attempted && !localError && <Notice title="Check the plan details" />}
+      {step === 3 && !homeTx.hash && !demo && <p className="cr-public cr-small muted">Addresses and shares are public on-chain. Names stay in this browser.</p>}
     </div>
   );
 }

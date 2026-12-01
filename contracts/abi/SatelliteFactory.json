@@ -1,0 +1,270 @@
+[
+  {
+    "type": "constructor",
+    "inputs": [
+      {
+        "name": "reactiveSender_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "unichainTokens",
+        "type": "address[3]",
+        "internalType": "address[3]"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "createVault",
+    "inputs": [
+      {
+        "name": "salt",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "shares",
+        "type": "tuple",
+        "internalType": "struct SharesLib.Config",
+        "components": [
+          {
+            "name": "strategy",
+            "type": "uint8",
+            "internalType": "enum SharesLib.Strategy"
+          },
+          {
+            "name": "heirs",
+            "type": "tuple[]",
+            "internalType": "struct SharesLib.Heir[]",
+            "components": [
+              {
+                "name": "account",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "share",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "relation",
+                "type": "uint8",
+                "internalType": "enum FaraidLib.Relation"
+              }
+            ]
+          },
+          {
+            "name": "bequest",
+            "type": "tuple",
+            "internalType": "struct SharesLib.Bequest",
+            "components": [
+              {
+                "name": "recipient",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "share",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ]
+          },
+          {
+            "name": "faraid",
+            "type": "tuple",
+            "internalType": "struct SharesLib.FaraidOptions",
+            "components": [
+              {
+                "name": "deceasedMale",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "siblings",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "otherRelatives",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "raddToSpouse",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "tokens",
+        "type": "address[]",
+        "internalType": "address[]"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "vault",
+        "type": "address",
+        "internalType": "contract SatelliteVault"
+      }
+    ],
+    "stateMutability": "payable"
+  },
+  {
+    "type": "function",
+    "name": "proofTokens",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address[3]",
+        "internalType": "address[3]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "reactiveSender",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "vaults",
+    "inputs": [
+      {
+        "name": "planId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "event",
+    "name": "VaultCreated",
+    "inputs": [
+      {
+        "name": "vault",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "owner",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "planId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "distributionHash",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "error",
+    "name": "DustShare",
+    "inputs": [
+      {
+        "name": "recipient",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "InvalidBequest",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidEstate",
+    "inputs": [
+      {
+        "name": "code",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "InvalidFamily",
+    "inputs": [
+      {
+        "name": "code",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "InvalidHeirs",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidReactiveSender",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidShares",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidTokens",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "UnsupportedCase",
+    "inputs": [
+      {
+        "name": "code",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "VaultIdUsed",
+    "inputs": []
+  }
+]

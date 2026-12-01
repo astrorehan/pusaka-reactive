@@ -26,6 +26,7 @@ contract PusakaReactive is AbstractReactive {
     uint256 private immutable OPENED = uint256(PusakaPlan.ClaimOpened.selector);
     uint256 private immutable DISTRIBUTED = uint256(PusakaPlan.Distributed.selector);
     uint256 private immutable CANCELLED = uint256(PusakaPlan.PlanCancelled.selector);
+    uint256 private immutable SYNCED = uint256(PusakaPlan.PlanSynced.selector);
     uint256 private immutable WITHDRAWAL = uint256(PusakaPlan.SatelliteWithdrawalRequested.selector);
     uint256 private constant TRANSFER = uint256(keccak256("Transfer(address,address,uint256)"));
 
@@ -33,6 +34,7 @@ contract PusakaReactive is AbstractReactive {
         address owner;
         uint64 revision;
         PusakaPlan.Status status;
+        bool syncNext;
         address satellite;
         uint64 inactivityPeriod;
         bytes32 planId;
@@ -91,6 +93,7 @@ contract PusakaReactive is AbstractReactive {
     error NotOwner();
     error InvalidRegistry();
     error InvalidRecipient();
+    error ActivePlans();
     error NoSatelliteAction();
     error RequestFailed();
 
@@ -116,6 +119,7 @@ contract PusakaReactive is AbstractReactive {
 
     function withdraw(address payable recipient, uint256 amount) external onlyOwner {
         if (recipient == address(0)) revert InvalidRecipient();
+        if (livePlans != 0) revert ActivePlans();
         _pay(recipient, amount);
     }
 
@@ -145,10 +149,8 @@ contract PusakaReactive is AbstractReactive {
         } else if (topic == TRANSFER) {
             _outgoingTransfer(log);
         } else if (topic == Network.CRON_FAST || topic == Network.CRON_SLOW) {
-            if (
-                topic == activeCron && log.chainId == Network.LASNA && log.contractAddress == Network.CRON_EMITTER
-                    && log.opCode == 1 && log.data.length == 32
-            ) {
+            // Lasna indexes the tick number. Scheduling uses only local block.timestamp.
+            if (topic == activeCron && log.chainId == Network.LASNA && log.contractAddress == Network.CRON_EMITTER) {
                 _tick();
             }
         } else if (log.chainId == Network.BASE) {
@@ -185,15 +187,17 @@ contract PusakaReactive is AbstractReactive {
         watch.deadline = uint64(entry.deadline);
         ++livePlans;
         _scheduleEarlier(plan, watch, watch.deadline);
-        _planSubscriptions(plan, watch.satellite != address(0), true);
 
         uint256 order = (log.blockNumber << 64) | log.logIndex;
+        bool subscribeOwner = false;
         if (order >= _latestRegistration[account]) {
-            if (watchedPlan[account] == address(0)) _tokenSubscriptions(account, true);
+            subscribeOwner = watchedPlan[account] == address(0);
             watchedPlan[account] = plan;
             _latestRegistration[account] = order;
         }
         _updateCron();
+        _planSubscriptions(plan, watch.satellite != address(0), true);
+        if (subscribeOwner) _tokenSubscriptions(account, true);
     }
 
     function _storeAllowlist(Registration memory entry) private returns (bool) {
@@ -263,25 +267,11 @@ contract PusakaReactive is AbstractReactive {
         if (topic == HEARTBEAT && log.data.length == 128) {
             (uint256 at, uint256 deadline_,,) = abi.decode(log.data, (uint256, uint256, uint256, bytes32));
             if (!_validEnd(at, deadline_, watch.inactivityPeriod)) return;
-            watch.status = PusakaPlan.Status.Active;
-            watch.revision = revision;
-            watch.deadline = uint64(deadline_);
-            watch.triggeredAt = 0;
-            watch.reviewEndsAt = 0;
-            watch.retryAt = 0;
-            _scheduleEarlier(plan, watch, watch.deadline);
-            _updateCron();
+            _setActive(plan, watch, revision, uint64(deadline_));
         } else if (topic == OPENED && log.data.length == 96) {
             (uint256 at, uint256 reviewEndsAt, uint256 reason) = abi.decode(log.data, (uint256, uint256, uint256));
             if (!_validEnd(at, reviewEndsAt, watch.reviewPeriod) || (reason != 1 && reason != 2)) return;
-            watch.status = PusakaPlan.Status.Triggered;
-            watch.revision = revision;
-            watch.triggeredAt = uint64(at);
-            watch.reviewEndsAt = uint64(reviewEndsAt);
-            watch.retryAt = 0;
-            _scheduleEarlier(plan, watch, watch.reviewEndsAt);
-            _relayHeartbeat(plan, watch, _activity[plan]);
-            _updateCron();
+            _setTriggered(plan, watch, revision, uint64(at), uint64(reviewEndsAt));
         } else if (topic == DISTRIBUTED && log.data.length == 64) {
             (uint256 at, bytes32 hash) = abi.decode(log.data, (uint256, bytes32));
             if (at == 0 || at > type(uint64).max || hash != watch.distributionHash) return;
@@ -290,7 +280,47 @@ contract PusakaReactive is AbstractReactive {
             uint256 at = abi.decode(log.data, (uint256));
             if (at == 0 || at > type(uint64).max) return;
             _close(plan, watch, revision, PusakaPlan.Status.Cancelled);
+        } else if (topic == SYNCED && log.data.length == 128) {
+            _sync(log.data, plan, watch, revision);
         }
+    }
+
+    function _sync(bytes calldata data, address plan, Watch storage watch, uint64 revision) private {
+        (uint256 status, uint256 deadline_, uint256 at, uint256 reviewEndsAt) =
+            abi.decode(data, (uint256, uint256, uint256, uint256));
+        if (status == uint256(PusakaPlan.Status.Active) && deadline_ != 0 && deadline_ <= type(uint64).max) {
+            _setActive(plan, watch, revision, uint64(deadline_));
+        } else if (status == uint256(PusakaPlan.Status.Triggered) && _validEnd(at, reviewEndsAt, watch.reviewPeriod)) {
+            _setTriggered(plan, watch, revision, uint64(at), uint64(reviewEndsAt));
+        } else if (status == uint256(PusakaPlan.Status.Distributed)) {
+            _close(plan, watch, revision, PusakaPlan.Status.Distributed);
+        } else if (status == uint256(PusakaPlan.Status.Cancelled)) {
+            _close(plan, watch, revision, PusakaPlan.Status.Cancelled);
+        }
+    }
+
+    function _setActive(address plan, Watch storage watch, uint64 revision, uint64 deadline_) private {
+        watch.status = PusakaPlan.Status.Active;
+        watch.revision = revision;
+        watch.deadline = deadline_;
+        watch.triggeredAt = 0;
+        watch.reviewEndsAt = 0;
+        watch.retryAt = 0;
+        watch.syncNext = false;
+        _scheduleEarlier(plan, watch, deadline_);
+        _updateCron();
+    }
+
+    function _setTriggered(address plan, Watch storage watch, uint64 revision, uint64 at, uint64 reviewEndsAt) private {
+        watch.status = PusakaPlan.Status.Triggered;
+        watch.revision = revision;
+        watch.triggeredAt = at;
+        watch.reviewEndsAt = reviewEndsAt;
+        watch.retryAt = 0;
+        watch.syncNext = false;
+        _scheduleEarlier(plan, watch, reviewEndsAt);
+        _relayHeartbeat(plan, watch, _activity[plan]);
+        _updateCron();
     }
 
     function _withdrawSatellite(LogRecord calldata log, Watch storage watch) private {
@@ -319,13 +349,12 @@ contract PusakaReactive is AbstractReactive {
         watch.queuedAt = 0;
         --livePlans;
         if (livePlans == 0) _queue.clear();
+        bool unsubscribeOwner = watchedPlan[watch.owner] == plan;
+        if (unsubscribeOwner) delete watchedPlan[watch.owner];
         if (watch.satellite != address(0)) _sendTerminal(plan, watch);
-        _planSubscriptions(plan, watch.satellite != address(0), false);
-        if (watchedPlan[watch.owner] == plan) {
-            delete watchedPlan[watch.owner];
-            _tokenSubscriptions(watch.owner, false);
-        }
         _updateCron();
+        _planSubscriptions(plan, watch.satellite != address(0), false);
+        if (unsubscribeOwner) _tokenSubscriptions(watch.owner, false);
     }
 
     function _sendTerminal(address plan, Watch storage watch) private returns (bool) {
@@ -360,10 +389,7 @@ contract PusakaReactive is AbstractReactive {
             if (watch.retryAt > next) next = watch.retryAt;
 
             if (next <= block.timestamp) {
-                bytes memory payload = active
-                    ? abi.encodeCall(PusakaPlan.triggerByInactivity, (address(0), watch.revision))
-                    : abi.encodeCall(PusakaPlan.finalize, (address(0), watch.revision));
-                _post(plan, Network.BASE, plan, active ? CALLBACK_GAS : PAYOUT_GAS, payload);
+                _runDueAction(plan, watch, active);
                 watch.retryAt = _endTime(uint64(block.timestamp), RETRY_DELAY);
                 next = watch.retryAt;
             }
@@ -371,6 +397,18 @@ contract PusakaReactive is AbstractReactive {
             _queue.replace(_queueKey(plan, next));
         }
         _updateCron();
+    }
+
+    function _runDueAction(address plan, Watch storage watch, bool active) private {
+        if (watch.syncNext) {
+            bytes memory sync = abi.encodeCall(PusakaPlan.syncPlan, (address(0), watch.revision));
+            if (_post(plan, Network.BASE, plan, CALLBACK_GAS, sync)) watch.syncNext = false;
+            return;
+        }
+        bytes memory action = active
+            ? abi.encodeCall(PusakaPlan.triggerByInactivity, (address(0), watch.revision))
+            : abi.encodeCall(PusakaPlan.finalize, (address(0), watch.revision));
+        if (_post(plan, Network.BASE, plan, active ? CALLBACK_GAS : PAYOUT_GAS, action)) watch.syncNext = true;
     }
 
     /// @dev When a deadline moves later, defer the heap write until the original slot is reached.
@@ -407,6 +445,7 @@ contract PusakaReactive is AbstractReactive {
         _subscription(subscribe, Network.BASE, plan, OPENED, REACTIVE_IGNORE);
         _subscription(subscribe, Network.BASE, plan, DISTRIBUTED, REACTIVE_IGNORE);
         _subscription(subscribe, Network.BASE, plan, CANCELLED, REACTIVE_IGNORE);
+        _subscription(subscribe, Network.BASE, plan, SYNCED, REACTIVE_IGNORE);
         if (hasSatellite) _subscription(subscribe, Network.BASE, plan, WITHDRAWAL, REACTIVE_IGNORE);
     }
 
@@ -424,18 +463,21 @@ contract PusakaReactive is AbstractReactive {
         private
         returns (bool)
     {
-        if (subscribe) {
-            try SYSTEM.subscribe{gas: SUBSCRIPTION_GAS}(
-                chainId, emitter, topic0, topic1, REACTIVE_IGNORE, REACTIVE_IGNORE
-            ) {
-                return true;
-            } catch {}
-        } else {
-            try SYSTEM.unsubscribe{gas: SUBSCRIPTION_GAS}(
-                chainId, emitter, topic0, topic1, REACTIVE_IGNORE, REACTIVE_IGNORE
-            ) {
-                return true;
-            } catch {}
+        // Leave room to report failures even if every system call exhausts its forwarded gas.
+        if (gasleft() > SUBSCRIPTION_GAS + 40_000) {
+            if (subscribe) {
+                try SYSTEM.subscribe{gas: SUBSCRIPTION_GAS}(
+                    chainId, emitter, topic0, topic1, REACTIVE_IGNORE, REACTIVE_IGNORE
+                ) {
+                    return true;
+                } catch {}
+            } else {
+                try SYSTEM.unsubscribe{gas: SUBSCRIPTION_GAS}(
+                    chainId, emitter, topic0, topic1, REACTIVE_IGNORE, REACTIVE_IGNORE
+                ) {
+                    return true;
+                } catch {}
+            }
         }
         emit SubscriptionFailed(chainId, emitter, topic0, subscribe);
         return false;

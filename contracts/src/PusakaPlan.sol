@@ -56,6 +56,7 @@ contract PusakaPlan is CallbackVault {
     event ClaimCancelled(uint64 indexed revision, uint64 at);
     event Distributed(uint64 indexed revision, uint64 at, bytes32 distributionHash);
     event PlanCancelled(uint64 indexed revision, uint64 at);
+    event PlanSynced(uint64 indexed revision, Status status, uint64 deadline, uint64 triggeredAt, uint64 reviewEndsAt);
     event SatelliteWithdrawalRequested(uint64 indexed nonce, address indexed token, uint256 amount);
 
     error WrongStatus();
@@ -137,7 +138,7 @@ contract PusakaPlan is CallbackVault {
 
     function confirmWitness() external {
         if (_summary.status != Status.Active) revert WrongStatus();
-        uint8 bit;
+        uint8 bit = 0;
         for (uint8 i; i < witnesses.length; ++i) {
             if (witnesses[i] == msg.sender) bit = uint8(1) << i;
         }
@@ -171,6 +172,17 @@ contract PusakaPlan is CallbackVault {
         _summary.distributedAt = now_;
         _distribute();
         emit Distributed(++_summary.revision, now_, distributionHash);
+    }
+
+    /// @notice Restates the current revision if a lifecycle event missed delivery to Lasna.
+    function syncPlan(address reactive, uint64 knownRevision)
+        external
+        onlyServiceProvider
+        onlyCallbackSender(reactive)
+    {
+        Summary storage current = _summary;
+        if (knownRevision >= current.revision) return;
+        emit PlanSynced(current.revision, current.status, deadline(), current.triggeredAt, current.reviewEndsAt);
     }
 
     function cancel() external onlyOwner {

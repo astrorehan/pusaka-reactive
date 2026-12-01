@@ -86,7 +86,7 @@ library SharesLib {
                     split.weights[i] = 1;
                 }
             } else {
-                uint256 total;
+                uint256 total = 0;
                 for (uint256 i; i < count; ++i) {
                     uint256 share = config.heirs[i].share;
                     if (share > WAD) revert InvalidShares();

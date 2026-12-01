@@ -2,7 +2,7 @@
 // Clean floating medallions, razor-thin curved animated beams, a subtle rising blurred horizon circle at the
 // bottom edge, and minimal text.
 //
-// Pick any heir to focus their beam and read their exact share. Switch between "Send to heirs" and
+// Pick any heir to focus their beam and read their exact share. Switch between "Automatic payout" and
 // "I'm still here" to see the simultaneous split vs. the check-in return loop. Amounts never animate.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Hand, Send } from 'lucide-react';
@@ -225,7 +225,7 @@ function ModeSegmented({
         onClick={() => onChange('payout')}
       >
         <Send strokeWidth={1.75} aria-hidden />
-        <span>Send to heirs</span>
+        <span>Automatic payout</span>
       </button>
       <button
         ref={checkinRef}
@@ -569,7 +569,7 @@ export function SubakPayout() {
             {payout ? (
               <>
                 <b>
-                  {heir.name} receives <span className="num">{heir.eth} ETH</span>
+                  {heir.name} receives <span className="num">{heir.eth} ETH</span>.
                 </b>{' '}
                 {heir.base} ETH on Base Sepolia and {heir.unichain} ETH on Unichain Sepolia.
               </>

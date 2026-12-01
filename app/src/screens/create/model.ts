@@ -1,0 +1,180 @@
+import { addressFrom, suggestedSatellite } from '../../lib/pusaka/chains';
+import { demoContacts, demoHeirs, demoSatellite } from '../../lib/pusaka/demo';
+import { sharePercent } from '../../lib/format';
+import { parseFunding, availableShares } from '../../lib/pusaka/math';
+import type { Address } from 'viem';
+import type { PlanInput, SplitMode } from '../../lib/pusaka/types';
+import { EMPTY_FAMILY, faraid, FARAID_MAX_HEIRS, type Family, type FaraidResult, type Relation } from './faraid';
+
+export const MAX_HEIRS = FARAID_MAX_HEIRS;
+export type Step = 1 | 2 | 3;
+export type TimeUnit = 'minutes' | 'hours' | 'days';
+
+type Contact = { name: string; address: string };
+type DraftHeir = Contact & { id: string; percent: string };
+
+export interface Draft {
+  mode: SplitMode;
+  heirs: DraftHeir[];
+  family: Family;
+  contacts: Record<string, Contact>;
+  witnesses: string[];
+  wait: string;
+  waitUnit: TimeUnit;
+  review: string;
+  reviewUnit: TimeUnit;
+  useSatellite: boolean;
+  satellite: string;
+  funding: string;
+}
+
+export interface ResolvedHeir extends Contact {
+  id: string;
+  label: string;
+  share: bigint;
+  relation?: Relation;
+  reason?: string;
+}
+
+export interface Resolved {
+  heirs: ResolvedHeir[];
+  total: bigint;
+  customSum?: bigint;
+  faraid?: FaraidResult;
+}
+
+export interface Vis {
+  blur(key: string): void;
+  show(key: string): string | undefined;
+}
+
+export const fieldId = (key: string) => `create-${key.replaceAll('.', '-')}`;
+export const percentOf = sharePercent;
+export const newHeir = (): DraftHeir => ({ id: crypto.randomUUID(), name: '', address: '', percent: '' });
+
+const UNITS: Record<TimeUnit, number> = { minutes: 60, hours: 3600, days: 86400 };
+
+export function initialDraft(mode: string | null, demo: boolean): Draft {
+  return {
+    mode: mode === 'custom' || mode === 'faraid' ? mode : 'equal',
+    heirs: [newHeir()],
+    family: EMPTY_FAMILY,
+    contacts: {},
+    witnesses: ['', '', ''],
+    wait: '180',
+    waitUnit: 'days',
+    review: '7',
+    reviewUnit: 'days',
+    useSatellite: false,
+    satellite: demo ? demoSatellite : suggestedSatellite ?? '',
+    funding: demo ? '0.08' : '',
+  };
+}
+
+export function demoTiming(draft: Draft): Draft {
+  return { ...draft, wait: '2', waitUnit: 'minutes', review: '1', reviewUnit: 'minutes' };
+}
+
+export function fillExample(draft: Draft): Draft {
+  return {
+    ...demoTiming(draft),
+    heirs: demoHeirs.map((heir) => ({ ...newHeir(), name: heir.name, address: heir.address, percent: String(heir.share) })),
+    witnesses: demoContacts,
+    funding: '0.08',
+  };
+}
+
+function parseHundredths(value: string) {
+  const match = /^(\d{1,3})(?:\.(\d{0,2}))?$/.exec(value.trim());
+  return match ? BigInt(match[1]) * 100n + BigInt((match[2] ?? '').padEnd(2, '0')) : null;
+}
+
+export function formatHundredths(value: bigint) {
+  return (Number(value) / 100).toFixed(2).replace(/\.?0+$/, '');
+}
+
+export function equalPercents(count: number) {
+  const each = 10_000n / BigInt(count);
+  return Array.from({ length: count }, (_, i) => formatHundredths(i === count - 1 ? 10_000n - each * BigInt(i) : each));
+}
+
+export function resolve(draft: Draft): Resolved {
+  if (draft.mode === 'faraid') {
+    const result = faraid(draft.family);
+    if (!result.ok) return { heirs: [], total: 0n, faraid: result };
+    const heirs = result.heirs.map(({ key, label, share, relation, reason }) => ({
+      id: key, label, share, relation, reason, name: draft.contacts[key]?.name ?? '', address: draft.contacts[key]?.address ?? '',
+    }));
+    return { heirs, total: result.total, faraid: result };
+  }
+  const heirs = draft.heirs.map((heir, i) => ({
+    ...heir, label: `Heir ${i + 1}`, share: draft.mode === 'equal' ? 1n : parseHundredths(heir.percent) ?? 0n,
+  }));
+  return draft.mode === 'equal'
+    ? { heirs, total: BigInt(heirs.length) }
+    : { heirs, total: 10_000n, customSum: heirs.reduce((sum, heir) => sum + heir.share, 0n) };
+}
+
+export function periodSeconds(value: string, unit: TimeUnit) {
+  const period = Number(value) * UNITS[unit];
+  return /^\d+$/.test(value.trim()) && Number.isSafeInteger(period) && period >= 60 && period <= 3650 * 86400 ? period : null;
+}
+
+export function periodText(value: string, unit: TimeUnit) {
+  return `${Number(value)} ${Number(value) === 1 ? unit.slice(0, -1) : unit}`;
+}
+
+function addressErrors(key: string, addresses: string[], owner?: Address) {
+  const errors: Record<string, string> = {};
+  const seen = new Set<Address>();
+  addresses.forEach((value, index) => {
+    const address = addressFrom(value);
+    const field = `${key}.${index}`;
+    if (!address) errors[field] = 'Enter a valid EVM address.';
+    else if (address.toLowerCase() === owner?.toLowerCase()) errors[field] = 'Choose an address other than your own.';
+    else if (seen.has(address)) errors[field] = 'Use a different address for each person.';
+    else seen.add(address);
+  });
+  return errors;
+}
+
+export function heirErrors(resolved: Resolved, owner?: Address) {
+  const errors: Record<string, string> = {};
+  if (!resolved.heirs.length) errors.family = resolved.faraid && !resolved.faraid.ok ? resolved.faraid.message : 'Add at least one heir.';
+  if (resolved.customSum !== undefined && resolved.customSum !== 10_000n) errors.total = 'Custom shares must add up to 100%.';
+  const addresses = addressErrors('heir', resolved.heirs.map(({ address }) => address), owner);
+  resolved.heirs.forEach((heir, index) => {
+    if (addresses[`heir.${index}`]) errors[`${heir.id}.address`] = addresses[`heir.${index}`];
+    if (heir.share <= 0n || (resolved.customSum !== undefined && heir.share > 10_000n)) {
+      errors[`${heir.id}.percent`] = 'Enter 0.01 to 100 with up to two decimal places.';
+    }
+  });
+  return errors;
+}
+
+export function settingsErrors(draft: Draft, owner?: Address) {
+  const errors = addressErrors('witness', draft.witnesses, owner);
+  if (!periodSeconds(draft.wait, draft.waitUnit)) errors.wait = 'Choose a whole number between one minute and ten years.';
+  if (!periodSeconds(draft.review, draft.reviewUnit)) errors.review = 'Choose a whole number between one minute and ten years.';
+  if (draft.useSatellite && !addressFrom(draft.satellite)) errors.satellite = 'Enter a valid Unichain Sepolia vault address.';
+  return errors;
+}
+
+export function fundingError(draft: Draft, resolved: Resolved) {
+  const amount = parseFunding(draft.funding);
+  if (!amount) return 'Enter a positive ETH amount with up to 18 decimal places.';
+  if (availableShares(amount, resolved.heirs).some((share) => share === 0n)) return 'Increase the funding so every heir receives a share.';
+  return undefined;
+}
+
+export function planInput(draft: Draft, resolved: Resolved): PlanInput {
+  return {
+    split: draft.mode,
+    heirs: resolved.heirs.map(({ address, share, name }) => ({ address: addressFrom(address)!, share, name: name.trim() || undefined })),
+    witnesses: draft.witnesses.map((value) => addressFrom(value)!),
+    waitingPeriod: periodSeconds(draft.wait, draft.waitUnit)!,
+    reviewPeriod: periodSeconds(draft.review, draft.reviewUnit)!,
+    satellite: draft.useSatellite ? addressFrom(draft.satellite) : null,
+    funding: parseFunding(draft.funding)!,
+  };
+}

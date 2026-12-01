@@ -31,6 +31,7 @@ export interface Vault {
   chain: VaultNetwork;
   address: Address;
   balance: bigint | null;
+  paidOut: boolean | null;
   paid: bigint | null;
 }
 

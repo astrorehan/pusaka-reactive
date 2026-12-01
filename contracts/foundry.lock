@@ -1,0 +1,20 @@
+{
+  "lib/forge-std": {
+    "tag": {
+      "name": "v1.12.0",
+      "rev": "7117c90c8cf6c68e5acce4f09a6b24715cea4de6"
+    }
+  },
+  "lib/openzeppelin-contracts": {
+    "tag": {
+      "name": "v5.5.0",
+      "rev": "fcbae5394ae8ad52d8e580a3477db99814b9d565"
+    }
+  },
+  "lib/pusaka": {
+    "rev": "3f00e40a2b57d7fc79a0db33d4d10035ba3df53b"
+  },
+  "lib/reactive-lib-omni": {
+    "rev": "3ade0dcf1d27e67e5783ef807e73a1b9e0c0cce8"
+  }
+}

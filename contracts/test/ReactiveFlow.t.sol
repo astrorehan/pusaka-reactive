@@ -1,0 +1,676 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.30;
+
+import {Test} from "forge-std/Test.sol";
+import {Vm} from "forge-std/Vm.sol";
+import {IReactive} from "@reactive/interfaces/IReactive.sol";
+import {AbstractCallback} from "@reactive/base/AbstractCallback.sol";
+import {AbstractPayer} from "@reactive/base/AbstractPayer.sol";
+import {FaraidLib} from "@faraid/FaraidLib.sol";
+import {CallbackVault} from "../src/CallbackVault.sol";
+import {Network} from "../src/Network.sol";
+import {SharesLib} from "../src/SharesLib.sol";
+import {PusakaPlan} from "../src/PusakaPlan.sol";
+import {PusakaRegistry} from "../src/PusakaRegistry.sol";
+import {PusakaReactive} from "../src/PusakaReactive.sol";
+import {SatelliteVault} from "../src/SatelliteVault.sol";
+import {SatelliteFactory} from "../src/SatelliteFactory.sol";
+import {MockSystem, MockCallbackProxy, MockToken} from "./ReactiveMocks.sol";
+
+contract RefusingHeir {
+    receive() external payable {
+        revert();
+    }
+
+    function recover(CallbackVault vault, address payable recipient) external {
+        vault.withdrawDeferred(address(0), recipient);
+    }
+}
+
+contract ReactiveFlowTest is Test {
+    struct Request {
+        uint256 chainId;
+        address recipient;
+        uint64 gasLimit;
+        bytes payload;
+    }
+
+    address private constant SYSTEM = 0x8888888888888888888888888888888888888888;
+    uint256 private constant ANY = 0xa65f96fc951c35ead38878e0f0b7a3c744a6f5ccc1476b313353ce31712313ad;
+    bytes32 private constant TRANSFER = keccak256("Transfer(address,address,uint256)");
+    address private constant OWNER = address(0x1000);
+    address private constant WITNESS_1 = address(0x1001);
+    address private constant WITNESS_2 = address(0x1002);
+    address private constant WITNESS_3 = address(0x1003);
+    address private constant HEIR_1 = address(0x2000);
+    address private constant HEIR_2 = address(0x2001);
+    address private constant BEQUEST = address(0x2002);
+    bytes32 private constant SALT = keccak256("family plan");
+
+    MockSystem private system;
+    PusakaReactive private reactive;
+    PusakaRegistry private registry;
+    SatelliteFactory private satelliteFactory;
+    MockToken private base;
+    MockToken private uni;
+    MockToken private secondBase;
+    MockToken private unlisted;
+    uint256 private originPosition;
+
+    function setUp() public {
+        vm.warp(1_000_000);
+        vm.deal(OWNER, 10 ether);
+        vm.deal(address(this), 10 ether);
+        vm.etch(SYSTEM, address(new MockSystem()).code);
+        bytes memory proxyCode = address(new MockCallbackProxy()).code;
+        vm.etch(Network.BASE_PROXY, proxyCode);
+        vm.etch(Network.UNICHAIN_PROXY, proxyCode);
+        system = MockSystem(payable(SYSTEM));
+
+        base = new MockToken();
+        secondBase = new MockToken();
+        uni = new MockToken();
+        unlisted = new MockToken();
+        address[3] memory baseTokens = [address(base), address(secondBase), address(new MockToken())];
+        address[3] memory uniTokens = [address(uni), address(new MockToken()), address(new MockToken())];
+
+        reactive = new PusakaReactive{value: 0.3 ether}();
+        registry = new PusakaRegistry(address(reactive), baseTokens, uniTokens);
+        satelliteFactory = new SatelliteFactory(address(reactive), uniTokens);
+        reactive.bindRegistry(address(registry));
+    }
+
+    function test_FourLoopsDistributeEtherAndTokensAcrossChains() public {
+        PusakaPlan.Config memory config = _config();
+        SatelliteVault satellite = _satellite(config.shares, 2 ether + 23);
+        PusakaPlan plan = _create(OWNER, config, address(satellite), 1 ether + 11);
+        base.mint(address(plan), 101);
+        uni.mint(address(satellite), 53);
+        assertEq(plan.distributionHash(), satellite.distributionHash());
+        assertEq(plan.planId(), satellite.planId());
+        assertTrue(_subscribed(Network.BASE, address(registry), PusakaRegistry.PlanRegistered.selector, ANY));
+        assertTrue(_subscribed(Network.BASE, address(base), TRANSFER, uint160(OWNER)));
+        assertTrue(_subscribed(Network.UNICHAIN, address(uni), TRANSFER, uint160(OWNER)));
+        assertFalse(_subscribed(Network.BASE, address(0), TRANSFER, uint160(OWNER)));
+        assertEq(reactive.activeCron(), Network.CRON_FAST);
+
+        uint64 previousDeadline = plan.deadline();
+        vm.warp(block.timestamp + 30);
+        IReactive.LogRecord memory log = _transfer(uni, Network.UNICHAIN, OWNER, address(0x2003), 5);
+        Request memory heartbeat = _onlyRequest(_dispatch(log), address(plan), PusakaPlan.heartbeat.selector);
+        Vm.Log[] memory homeEvents = _deliver(heartbeat);
+        assertGt(plan.deadline(), previousDeadline);
+        (,,, bytes32 proofHash) =
+            abi.decode(_find(homeEvents, PusakaPlan.Heartbeat.selector).data, (uint64, uint64, uint256, bytes32));
+        assertEq(proofHash, bytes32(log.txHash));
+        _dispatch(_record(homeEvents, PusakaPlan.Heartbeat.selector, Network.BASE));
+
+        vm.warp(plan.deadline() - 1);
+        assertEq(_cron().length, 0);
+        vm.warp(plan.deadline());
+        Request memory trigger = _onlyRequest(_cron(), address(plan), PusakaPlan.triggerByInactivity.selector);
+        _dispatch(_record(_deliver(trigger), PusakaPlan.ClaimOpened.selector, Network.BASE));
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Triggered));
+
+        vm.warp(plan.summary().reviewEndsAt - 1);
+        assertEq(_cron().length, 0);
+        vm.warp(plan.summary().reviewEndsAt);
+        Request memory finalize = _onlyRequest(_cron(), address(plan), PusakaPlan.finalize.selector);
+        homeEvents = _deliver(finalize);
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Distributed));
+        assertEq(uint8(satellite.status()), uint8(SatelliteVault.Status.Pending));
+        _assertPaid(base, 20, 20, 61);
+        uint256 homeBequest = uint256(1 ether + 11) / 5;
+        uint256 homeHeir = (1 ether + 11 - homeBequest) / 4;
+        assertEq(BEQUEST.balance, homeBequest);
+        assertEq(HEIR_1.balance, homeHeir);
+        assertEq(HEIR_2.balance, 1 ether + 11 - homeBequest - homeHeir);
+
+        Request memory payout = _onlyRequest(
+            _dispatch(_record(homeEvents, PusakaPlan.Distributed.selector, Network.BASE)),
+            address(satellite),
+            SatelliteVault.payout.selector
+        );
+        assertEq(payout.chainId, Network.UNICHAIN);
+        _deliver(payout);
+        assertEq(uint8(satellite.status()), uint8(SatelliteVault.Status.Distributed));
+        _assertPaid(uni, 10, 10, 33);
+        uint256 uniBequest = uint256(2 ether + 23) / 5;
+        uint256 uniHeir = (2 ether + 23 - uniBequest) / 4;
+        assertEq(BEQUEST.balance, homeBequest + uniBequest);
+        assertEq(HEIR_1.balance, homeHeir + uniHeir);
+        assertEq(address(plan).balance + address(satellite).balance, 0);
+        _deliver(finalize);
+        _deliver(payout);
+        _assertPaid(uni, 10, 10, 33);
+        assertEq(reactive.activeCron(), 0);
+        assertFalse(_subscribed(Network.UNICHAIN, address(uni), TRANSFER, uint160(OWNER)));
+    }
+
+    function test_IgnoresIncomingUnlistedZeroValueAndReplayedTransfers() public {
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 0);
+        vm.warp(block.timestamp + 30);
+        assertEq(_dispatch(_transfer(base, Network.BASE, HEIR_1, OWNER, 1)).length, 0);
+        assertEq(_dispatch(_transfer(unlisted, Network.BASE, OWNER, HEIR_1, 1)).length, 0);
+        assertEq(_dispatch(_transfer(base, Network.UNICHAIN, OWNER, HEIR_1, 1)).length, 0);
+        assertEq(_dispatch(_transfer(base, Network.BASE, OWNER, HEIR_1, 0)).length, 0);
+
+        IReactive.LogRecord memory log = _transfer(base, Network.BASE, OWNER, HEIR_1, 1);
+        assertEq(_dispatch(log).length, 1);
+        vm.warp(block.timestamp + 5);
+        assertEq(_dispatch(_transfer(base, Network.BASE, OWNER, HEIR_2, 1)).length, 0);
+        uint64 due = plan.deadline();
+        vm.warp(due);
+        assertEq(_dispatch(log).length, 0);
+        assertEq(_cron().length, 0, "the rate-limited outgoing proof still delays an inactivity claim");
+        vm.warp(due + 35);
+        _onlyRequest(_cron(), address(plan), PusakaPlan.triggerByInactivity.selector);
+    }
+
+    function test_WitnessClaimCanBeCancelledByOwnerAndConfirmationsReset() public {
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 0);
+        vm.expectRevert(PusakaPlan.NotWitness.selector);
+        plan.confirmWitness();
+        vm.prank(WITNESS_1);
+        plan.confirmWitness();
+        vm.prank(WITNESS_1);
+        vm.expectRevert(PusakaPlan.AlreadyConfirmed.selector);
+        plan.confirmWitness();
+        vm.prank(WITNESS_2);
+        plan.confirmWitness();
+        assertEq(uint8(plan.summary().claimReason), uint8(PusakaPlan.ClaimReason.Witnesses));
+        vm.warp(block.timestamp + 5);
+        vm.recordLogs();
+        vm.prank(OWNER);
+        plan.checkIn();
+        Vm.Log[] memory events = vm.getRecordedLogs();
+        _find(events, PusakaPlan.ClaimCancelled.selector);
+        _dispatch(_record(events, PusakaPlan.Heartbeat.selector, Network.BASE));
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Active));
+        assertEq(plan.summary().witnessCount, 0);
+        vm.prank(WITNESS_1);
+        plan.confirmWitness();
+        assertEq(plan.summary().witnessCount, 1);
+    }
+
+    function test_ProofDuringReviewBypassesPriorHeartbeatThrottleOnce() public {
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 0);
+        vm.warp(block.timestamp + 20);
+        Request memory beforeClaim = _onlyRequest(
+            _dispatch(_transfer(base, Network.BASE, OWNER, HEIR_2, 1)), address(plan), PusakaPlan.heartbeat.selector
+        );
+        _dispatch(_record(_deliver(beforeClaim), PusakaPlan.Heartbeat.selector, Network.BASE));
+        vm.warp(block.timestamp + 1);
+        vm.prank(WITNESS_1);
+        plan.confirmWitness();
+        vm.recordLogs();
+        vm.prank(WITNESS_3);
+        plan.confirmWitness();
+        _dispatch(_record(vm.getRecordedLogs(), PusakaPlan.ClaimOpened.selector, Network.BASE));
+
+        vm.warp(block.timestamp + 1);
+        Request memory duringReview = _onlyRequest(
+            _dispatch(_transfer(uni, Network.UNICHAIN, OWNER, HEIR_1, 1)), address(plan), PusakaPlan.heartbeat.selector
+        );
+        Vm.Log[] memory events = _deliver(duringReview);
+        _find(events, PusakaPlan.ClaimCancelled.selector);
+        _dispatch(_record(events, PusakaPlan.Heartbeat.selector, Network.BASE));
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Active));
+    }
+
+    function test_EarlyLateRepeatedAndWrongRevisionCallbacksAreNoOps() public {
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 1 ether);
+        uint64 originalRevision = plan.summary().revision;
+        _asProxy(PusakaPlan.triggerByInactivity.selector, address(plan), originalRevision);
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Active));
+
+        vm.warp(plan.deadline());
+        _asProxy(PusakaPlan.triggerByInactivity.selector, address(plan), originalRevision + 1);
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Active));
+        _asProxy(PusakaPlan.triggerByInactivity.selector, address(plan), originalRevision);
+        _asProxy(PusakaPlan.triggerByInactivity.selector, address(plan), originalRevision);
+        uint64 claimRevision = plan.summary().revision;
+        assertEq(claimRevision, originalRevision + 1);
+        _asProxy(PusakaPlan.finalize.selector, address(plan), claimRevision);
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Triggered));
+
+        vm.warp(plan.summary().reviewEndsAt);
+        vm.prank(Network.BASE_PROXY);
+        plan.heartbeat(address(reactive), uint64(block.timestamp - 1), Network.BASE, bytes32(uint256(1)));
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Triggered));
+        _asProxy(PusakaPlan.finalize.selector, address(plan), claimRevision - 1);
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Triggered));
+        _asProxy(PusakaPlan.finalize.selector, address(plan), claimRevision);
+        uint256 paid = HEIR_1.balance;
+        _asProxy(PusakaPlan.finalize.selector, address(plan), claimRevision);
+        assertEq(HEIR_1.balance, paid);
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Distributed));
+    }
+
+    function test_OnlyTheProxyAndExpectedReactiveSenderCanCall() public {
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 0);
+        vm.expectRevert(abi.encodeWithSelector(AbstractPayer.NotAuthorized.selector, address(this), Network.BASE_PROXY));
+        plan.triggerByInactivity(address(reactive), 1);
+        vm.prank(Network.BASE_PROXY);
+        vm.expectRevert(
+            abi.encodeWithSelector(AbstractCallback.CallbackNotAuthorized.selector, OWNER, address(reactive))
+        );
+        plan.triggerByInactivity(OWNER, 1);
+
+        vm.expectRevert(abi.encodeWithSelector(AbstractPayer.NotAuthorized.selector, address(this), SYSTEM));
+        reactive.react(_cronLog(Network.CRON_FAST));
+    }
+
+    function test_WithdrawSatelliteRequiresHomeApprovalAndCancellationReleasesIt() public {
+        PusakaPlan.Config memory config = _config();
+        SatelliteVault satellite = _satellite(config.shares, 1 ether);
+        PusakaPlan plan = _create(OWNER, config, address(satellite), 1 ether);
+        vm.prank(OWNER);
+        vm.expectRevert(CallbackVault.VaultClosed.selector);
+        satellite.withdraw(address(0), 1 wei);
+
+        vm.recordLogs();
+        vm.prank(OWNER);
+        plan.requestSatelliteWithdrawal(address(0), 0.4 ether);
+        Request memory withdrawal = _onlyRequest(
+            _dispatch(_record(vm.getRecordedLogs(), PusakaPlan.SatelliteWithdrawalRequested.selector, Network.BASE)),
+            address(satellite),
+            SatelliteVault.withdrawFromHome.selector
+        );
+        _deliver(withdrawal);
+        _deliver(withdrawal);
+        assertEq(address(satellite).balance, 0.6 ether);
+
+        vm.recordLogs();
+        vm.prank(OWNER);
+        plan.cancel();
+        Request memory release = _onlyRequest(
+            _dispatch(_record(vm.getRecordedLogs(), PusakaPlan.PlanCancelled.selector, Network.BASE)),
+            address(satellite),
+            SatelliteVault.release.selector
+        );
+        _deliver(release);
+        assertEq(uint8(satellite.status()), uint8(SatelliteVault.Status.Released));
+        vm.prank(OWNER);
+        satellite.withdraw(address(0), 0.6 ether);
+        vm.prank(OWNER);
+        plan.withdraw(address(0), 1 ether);
+        assertEq(address(satellite).balance + address(plan).balance, 0);
+    }
+
+    function test_SatelliteRequiresBothPlanIdAndDistributionCommitment() public {
+        SatelliteVault satellite = _satellite(_config().shares, 1 ether);
+        vm.startPrank(Network.UNICHAIN_PROXY);
+        satellite.payout(address(reactive), bytes32(0), satellite.distributionHash());
+        satellite.payout(address(reactive), satellite.planId(), bytes32(0));
+        vm.stopPrank();
+        assertEq(uint8(satellite.status()), uint8(SatelliteVault.Status.Pending));
+        assertEq(address(satellite).balance, 1 ether);
+    }
+
+    function test_TheProxyKeepsFeeDepositsSeparateAndCanCollectDebt() public {
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 1 ether);
+        MockCallbackProxy proxy = MockCallbackProxy(payable(Network.BASE_PROXY));
+        plan.fundCallbacks{value: 0.05 ether}();
+        assertEq(proxy.reserves(address(plan)), 0.05 ether);
+        assertEq(address(plan).balance, 1 ether);
+        proxy.setDebt(address(plan), 0.01 ether);
+        plan.coverDebt();
+        assertEq(proxy.debt(address(plan)), 0);
+        assertEq(address(plan).balance, 0.99 ether);
+        proxy.charge(address(plan), 0.01 ether);
+        assertEq(proxy.debt(address(plan)), 0);
+        assertEq(address(plan).balance, 0.98 ether);
+
+        vm.prank(OWNER);
+        vm.expectRevert(PusakaReactive.NotOwner.selector);
+        reactive.withdraw(payable(OWNER), 1 wei);
+        vm.expectRevert(PusakaReactive.ActivePlans.selector);
+        reactive.withdraw(payable(OWNER), 1 wei);
+        vm.recordLogs();
+        vm.prank(OWNER);
+        plan.cancel();
+        _dispatch(_record(vm.getRecordedLogs(), PusakaPlan.PlanCancelled.selector, Network.BASE));
+        reactive.withdraw(payable(OWNER), 0.3 ether);
+        assertEq(address(reactive).balance, 0);
+    }
+
+    function test_OneCronSwitchesFromSlowToFastAndUnsubscribesWhenIdle() public {
+        PusakaPlan.Config memory config = _config();
+        config.inactivityPeriod = 1 hours;
+        PusakaPlan plan = _create(OWNER, config, address(0), 0);
+        _assertCron(Network.CRON_SLOW);
+        vm.warp(plan.deadline() - 10 minutes);
+        assertEq(_cron().length, 0);
+        _assertCron(Network.CRON_FAST);
+        vm.recordLogs();
+        vm.prank(OWNER);
+        plan.cancel();
+        _dispatch(_record(vm.getRecordedLogs(), PusakaPlan.PlanCancelled.selector, Network.BASE));
+        _assertCron(0);
+    }
+
+    function test_CronWorkSpansTicksWhenManyPlansAreDue() public {
+        PusakaPlan.Config memory config = _config();
+        for (uint160 i; i < 7; ++i) {
+            _create(address(0x3000 + i), config, address(0), 0);
+        }
+        assertEq(reactive.livePlans(), 7);
+        vm.warp(block.timestamp + config.inactivityPeriod);
+        assertEq(_cron().length, 3);
+        assertEq(_cron().length, 3);
+        assertEq(_cron().length, 1);
+        assertEq(_cron().length, 0);
+    }
+
+    function test_CronMatchesTheLasnaEmitterAndCurrentTopic() public {
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 0);
+        vm.warp(plan.deadline());
+        IReactive.LogRecord memory wrongEmitter = _cronLog(Network.CRON_FAST);
+        wrongEmitter.contractAddress = address(base);
+        IReactive.LogRecord memory wrongChain = _cronLog(Network.CRON_FAST);
+        wrongChain.chainId = Network.BASE;
+        assertEq(_dispatch(wrongEmitter).length, 0);
+        assertEq(_dispatch(wrongChain).length, 0);
+        assertEq(_dispatch(_cronLog(Network.CRON_SLOW)).length, 0);
+        _onlyRequest(_cron(), address(plan), PusakaPlan.triggerByInactivity.selector);
+    }
+
+    function test_FailingSystemCallsDoNotRevertReactAndCanBeRetried() public {
+        PusakaPlan.Config memory config = _config();
+        config.inactivityPeriod = 1 hours;
+        PusakaPlan plan = _create(OWNER, config, address(0), 0);
+        _assertCron(Network.CRON_SLOW);
+        system.setRejectedTopic(Network.CRON_FAST);
+        vm.warp(plan.deadline() - 5 minutes);
+        assertEq(_cron().length, 0);
+        _assertCron(Network.CRON_SLOW);
+        system.setRejectedTopic(0);
+        reactive.repairSubscriptions(address(plan));
+        _assertCron(Network.CRON_FAST);
+
+        vm.warp(plan.deadline());
+        system.setRejectRequests(true);
+        assertEq(_cron().length, 0);
+        system.setRejectRequests(false);
+        vm.warp(block.timestamp + 2 minutes);
+        _onlyRequest(_cron(), address(plan), PusakaPlan.triggerByInactivity.selector);
+    }
+
+    function test_MissedClaimAndDistributionEventsRecoverThroughCron() public {
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 1 ether);
+        vm.prank(WITNESS_1);
+        plan.confirmWitness();
+        vm.prank(WITNESS_2);
+        plan.confirmWitness();
+
+        vm.warp(plan.deadline());
+        Request memory staleTrigger = _onlyRequest(_cron(), address(plan), PusakaPlan.triggerByInactivity.selector);
+        assertEq(_deliver(staleTrigger).length, 0);
+
+        vm.warp(vm.getBlockTimestamp() + 2 minutes);
+        Request memory sync = _onlyRequest(_cron(), address(plan), PusakaPlan.syncPlan.selector);
+        _dispatch(_record(_deliver(sync), PusakaPlan.PlanSynced.selector, Network.BASE));
+        Request memory finalize = _onlyRequest(_cron(), address(plan), PusakaPlan.finalize.selector);
+        _deliver(finalize);
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Distributed));
+        assertEq(reactive.livePlans(), 1);
+
+        vm.warp(vm.getBlockTimestamp() + 2 minutes);
+        sync = _onlyRequest(_cron(), address(plan), PusakaPlan.syncPlan.selector);
+        _dispatch(_record(_deliver(sync), PusakaPlan.PlanSynced.selector, Network.BASE));
+        assertEq(reactive.livePlans(), 0);
+        _assertCron(0);
+    }
+
+    function test_RegistrationSurvivesSubscriptionCallsThatExhaustTheirGas() public {
+        PusakaPlan.Config memory config = _config();
+        SatelliteVault satellite = _satellite(config.shares, 0);
+        system.setBurnSubscriptions(true);
+        PusakaPlan plan = _create(OWNER, config, address(satellite), 0);
+        assertEq(reactive.activeCron(), 0);
+        assertFalse(_subscribed(Network.BASE, address(base), TRANSFER, uint160(OWNER)));
+
+        system.setBurnSubscriptions(false);
+        reactive.repairSubscriptions(address(plan));
+        _assertCron(Network.CRON_FAST);
+        assertTrue(_subscribed(Network.BASE, address(base), TRANSFER, uint160(OWNER)));
+    }
+
+    function test_MaximumVaultPaysWithinCallbackGasAndDefersFailedEtherPush() public {
+        PusakaPlan.Config memory config = _config();
+        config.shares.strategy = SharesLib.Strategy.Equal;
+        config.shares.heirs = new SharesLib.Heir[](12);
+        RefusingHeir refusing = new RefusingHeir();
+        config.shares.heirs[0].account = address(refusing);
+        for (uint160 i = 1; i < 12; ++i) {
+            config.shares.heirs[i].account = address(0x4000 + i);
+        }
+        config.tokens = new address[](2);
+        config.tokens[0] = address(base);
+        config.tokens[1] = address(secondBase);
+        PusakaPlan plan = _create(OWNER, config, address(0), 1 ether);
+        base.mint(address(plan), 120);
+        secondBase.mint(address(plan), 120);
+
+        vm.warp(plan.deadline());
+        Request memory trigger = _onlyRequest(_cron(), address(plan), PusakaPlan.triggerByInactivity.selector);
+        _dispatch(_record(_deliver(trigger), PusakaPlan.ClaimOpened.selector, Network.BASE));
+        vm.warp(plan.summary().reviewEndsAt);
+        _deliver(_onlyRequest(_cron(), address(plan), PusakaPlan.finalize.selector));
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Distributed));
+        assertEq(base.balanceOf(address(refusing)), 8);
+        assertEq(secondBase.balanceOf(address(refusing)), 8);
+        uint256 deferred = plan.deferred(address(0), address(refusing));
+        assertGt(deferred, 0);
+        assertEq(address(plan).balance, deferred);
+        refusing.recover(plan, payable(HEIR_1));
+        assertEq(HEIR_1.balance, deferred);
+        assertEq(address(plan).balance, 0);
+    }
+
+    function test_FakeRegistryAndUnknownPlanCannotQueueCallbacks() public {
+        vm.recordLogs();
+        vm.prank(OWNER);
+        PusakaPlan plan = registry.createPlan(_config(), SALT, address(0));
+        IReactive.LogRecord memory log =
+            _record(vm.getRecordedLogs(), PusakaRegistry.PlanRegistered.selector, Network.BASE);
+        log.contractAddress = address(unlisted);
+        assertEq(_dispatch(log).length, 0);
+        assertEq(reactive.livePlans(), 0);
+        vm.recordLogs();
+        vm.prank(OWNER);
+        plan.checkIn();
+        assertEq(_dispatch(_record(vm.getRecordedLogs(), PusakaPlan.Heartbeat.selector, Network.BASE)).length, 0);
+        assertEq(reactive.livePlans(), 0);
+    }
+
+    function testFuzz_ReactDoesNotRevertOnGarbage(
+        uint8 route,
+        uint256 topic1,
+        uint256 topic2,
+        uint256 topic3,
+        uint256 opCode,
+        bytes memory data
+    ) public {
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 0);
+        bytes32[7] memory routes = [
+            PusakaRegistry.PlanRegistered.selector,
+            PusakaPlan.Heartbeat.selector,
+            PusakaPlan.ClaimOpened.selector,
+            PusakaPlan.Distributed.selector,
+            PusakaPlan.PlanCancelled.selector,
+            TRANSFER,
+            bytes32(Network.CRON_FAST)
+        ];
+        uint8 index = route % uint8(routes.length);
+        address emitter = address(plan);
+        if (index == 0) emitter = address(registry);
+        if (index == 5) emitter = address(base);
+        if (index == 6) emitter = Network.CRON_EMITTER;
+        IReactive.LogRecord memory log;
+        log.chainId = index == 6 ? Network.LASNA : Network.BASE;
+        log.contractAddress = emitter;
+        log.topic0 = uint256(routes[index]);
+        log.topic1 = topic1;
+        log.topic2 = topic2;
+        log.topic3 = topic3;
+        log.opCode = opCode % 5;
+        log.data = data;
+        _dispatch(log);
+    }
+
+    function _config() private view returns (PusakaPlan.Config memory config) {
+        config.shares.strategy = SharesLib.Strategy.Custom;
+        config.shares.heirs = new SharesLib.Heir[](2);
+        config.shares.heirs[0] = SharesLib.Heir(HEIR_1, 0.25 ether, FaraidLib.Relation.Husband);
+        config.shares.heirs[1] = SharesLib.Heir(HEIR_2, 0.75 ether, FaraidLib.Relation.Husband);
+        config.shares.bequest = SharesLib.Bequest(BEQUEST, 0.2 ether);
+        config.witnesses = [WITNESS_1, WITNESS_2, WITNESS_3];
+        config.inactivityPeriod = 3 minutes;
+        config.reviewPeriod = 2 minutes;
+        config.tokens = new address[](1);
+        config.tokens[0] = address(base);
+    }
+
+    function _create(address account, PusakaPlan.Config memory config, address satellite, uint256 value)
+        private
+        returns (PusakaPlan plan)
+    {
+        vm.recordLogs();
+        vm.prank(account);
+        plan = registry.createPlan{value: value}(config, SALT, satellite);
+        IReactive.LogRecord memory log =
+            _record(vm.getRecordedLogs(), PusakaRegistry.PlanRegistered.selector, Network.BASE);
+        assertEq(_dispatch(log).length, 0);
+        assertEq(reactive.watchedPlan(account), address(plan));
+    }
+
+    function _satellite(SharesLib.Config memory config, uint256 value) private returns (SatelliteVault satellite) {
+        address[] memory tokens = new address[](1);
+        tokens[0] = address(uni);
+        vm.prank(OWNER);
+        satellite = satelliteFactory.createVault{value: value}(SALT, config, tokens);
+    }
+
+    function _transfer(MockToken token, uint256 chainId, address from, address to, uint256 amount)
+        private
+        returns (IReactive.LogRecord memory)
+    {
+        token.mint(from, amount);
+        vm.recordLogs();
+        vm.prank(from);
+        token.transfer(to, amount);
+        return _record(vm.getRecordedLogs(), TRANSFER, chainId);
+    }
+
+    function _record(Vm.Log[] memory events, bytes32 signature, uint256 chainId)
+        private
+        returns (IReactive.LogRecord memory log)
+    {
+        Vm.Log memory source = _find(events, signature);
+        log.chainId = chainId;
+        log.contractAddress = source.emitter;
+        log.topic0 = uint256(source.topics[0]);
+        if (source.topics.length > 1) log.topic1 = uint256(source.topics[1]);
+        if (source.topics.length > 2) log.topic2 = uint256(source.topics[2]);
+        if (source.topics.length > 3) log.topic3 = uint256(source.topics[3]);
+        log.data = source.data;
+        log.blockNumber = block.number;
+        log.opCode = source.topics.length;
+        log.logIndex = ++originPosition;
+        log.txHash = uint256(keccak256(abi.encode(chainId, originPosition)));
+    }
+
+    function _find(Vm.Log[] memory events, bytes32 signature) private pure returns (Vm.Log memory) {
+        for (uint256 i; i < events.length; ++i) {
+            if (events[i].topics[0] == signature) return events[i];
+        }
+        revert("Missing expected event");
+    }
+
+    function _dispatch(IReactive.LogRecord memory log) private returns (Request[] memory results) {
+        vm.recordLogs();
+        (bool ok, uint256 gasSpent) = system.dispatch(reactive, log);
+        assertTrue(ok, "react() failed");
+        assertLt(gasSpent, 900_000, "Lasna budget");
+        Vm.Log[] memory events = vm.getRecordedLogs();
+        results = new Request[](events.length);
+        uint256 count;
+        for (uint256 i; i < events.length; ++i) {
+            Vm.Log memory item = events[i];
+            if (item.emitter == SYSTEM && item.topics[0] == MockSystem.MockCallback.selector) {
+                (uint64 gasLimit, bytes memory payload) = abi.decode(item.data, (uint64, bytes));
+                results[count++] =
+                    Request(uint256(item.topics[1]), address(uint160(uint256(item.topics[2]))), gasLimit, payload);
+            }
+        }
+        assembly ("memory-safe") {
+            mstore(results, count)
+        }
+    }
+
+    function _deliver(Request memory request) private returns (Vm.Log[] memory) {
+        address proxy = request.chainId == Network.BASE ? Network.BASE_PROXY : Network.UNICHAIN_PROXY;
+        vm.recordLogs();
+        assertTrue(
+            MockCallbackProxy(payable(proxy))
+                .deliver(request.recipient, address(reactive), request.gasLimit, request.payload),
+            "callback failed"
+        );
+        return vm.getRecordedLogs();
+    }
+
+    function _onlyRequest(Request[] memory requests, address recipient, bytes4 selector)
+        private
+        pure
+        returns (Request memory result)
+    {
+        assertEq(requests.length, 1, "callback count");
+        result = requests[0];
+        assertEq(result.recipient, recipient);
+        assertEq(bytes4(result.payload), selector);
+        assertGe(result.gasLimit, 100_000);
+    }
+
+    function _cron() private returns (Request[] memory) {
+        return _dispatch(_cronLog(reactive.activeCron()));
+    }
+
+    function _cronLog(uint256 topic) private view returns (IReactive.LogRecord memory log) {
+        log.chainId = Network.LASNA;
+        log.contractAddress = Network.CRON_EMITTER;
+        log.topic0 = topic;
+        log.topic1 = block.number;
+        log.opCode = 2;
+        log.blockNumber = block.number;
+    }
+
+    function _subscribed(uint256 chainId, address emitter, bytes32 topic0, uint256 topic1) private view returns (bool) {
+        return system.subscribed(address(reactive), chainId, emitter, uint256(topic0), topic1, ANY, ANY);
+    }
+
+    function _assertCron(uint256 topic) private view {
+        assertEq(reactive.activeCron(), topic);
+        assertEq(
+            _subscribed(Network.LASNA, Network.CRON_EMITTER, bytes32(Network.CRON_FAST), ANY),
+            topic == Network.CRON_FAST
+        );
+        assertEq(
+            _subscribed(Network.LASNA, Network.CRON_EMITTER, bytes32(Network.CRON_SLOW), ANY),
+            topic == Network.CRON_SLOW
+        );
+    }
+
+    function _asProxy(bytes4 selector, address plan, uint64 revision) private {
+        vm.prank(Network.BASE_PROXY);
+        (bool ok,) = plan.call(abi.encodeWithSelector(selector, address(reactive), revision));
+        assertTrue(ok);
+    }
+
+    function _assertPaid(MockToken token, uint256 bequest, uint256 first, uint256 last) private view {
+        assertEq(token.balanceOf(BEQUEST), bequest);
+        assertEq(token.balanceOf(HEIR_1), first);
+        assertEq(token.balanceOf(HEIR_2), last);
+    }
+}

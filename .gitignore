@@ -1,0 +1,6 @@
+Preparation/
+
+# Secrets (deployer and demo keys); never committed
+.env
+.env.*
+!.env.example

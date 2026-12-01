@@ -47,7 +47,9 @@ contract PusakaRegistry {
         address previous = latestPlan[msg.sender];
         if (previous != address(0)) {
             PusakaPlan.Status current = PusakaPlan(payable(previous)).status();
-            if (current == PusakaPlan.Status.Active || current == PusakaPlan.Status.Triggered) revert ActivePlanExists();
+            if (current == PusakaPlan.Status.Active || current == PusakaPlan.Status.Triggered) {
+                revert ActivePlanExists();
+            }
         }
         bytes32 id = Network.planId(msg.sender, salt);
         if (plans[id] != address(0)) revert PlanIdUsed();

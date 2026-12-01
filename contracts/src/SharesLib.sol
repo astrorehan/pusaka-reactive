@@ -161,11 +161,15 @@ library SharesLib {
         uint256 count = config.heirs.length;
         for (uint256 i; i < count; ++i) {
             FaraidLib.Relation relation = config.heirs[i].relation;
-            if (relation == FaraidLib.Relation.Husband) ++family.husband;
-            else if (relation == FaraidLib.Relation.Wife) ++family.wives;
-            else if (relation == FaraidLib.Relation.Son) ++family.sons;
-            else if (relation == FaraidLib.Relation.Daughter) ++family.daughters;
-            else if (relation == FaraidLib.Relation.Father) {
+            if (relation == FaraidLib.Relation.Husband) {
+                ++family.husband;
+            } else if (relation == FaraidLib.Relation.Wife) {
+                ++family.wives;
+            } else if (relation == FaraidLib.Relation.Son) {
+                ++family.sons;
+            } else if (relation == FaraidLib.Relation.Daughter) {
+                ++family.daughters;
+            } else if (relation == FaraidLib.Relation.Father) {
                 if (family.father) revert InvalidHeirs();
                 family.father = true;
             } else {

@@ -57,7 +57,9 @@ contract SatelliteVault is CallbackVault {
         address token,
         uint256 amount
     ) external onlyServiceProvider onlyCallbackSender(reactive) nonReentrant {
-        if (!_acceptsDeposits() || homePlanId != planId || homeDistributionHash != distributionHash) return;
+        if (!_acceptsDeposits() || homePlanId != planId || homeDistributionHash != distributionHash) {
+            return;
+        }
         if (nonce == 0 || withdrawalProcessed[nonce] || !_supports(token)) return;
         withdrawalProcessed[nonce] = true;
         _send(token, payable(owner), amount);

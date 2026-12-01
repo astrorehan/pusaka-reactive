@@ -50,9 +50,7 @@ contract PusakaPlan is CallbackVault {
     uint64 private _withdrawalNonce;
 
     event PlanCreated(address indexed owner, bytes32 indexed distributionHash, uint64 deadline);
-    event Heartbeat(
-        uint64 indexed revision, uint64 at, uint64 deadline, uint256 originChainId, bytes32 originTxHash
-    );
+    event Heartbeat(uint64 indexed revision, uint64 at, uint64 deadline, uint256 originChainId, bytes32 originTxHash);
     event WitnessConfirmed(address indexed witness, uint64 indexed revision, uint8 count);
     event ClaimOpened(uint64 indexed revision, uint64 triggeredAt, uint64 reviewEndsAt, ClaimReason reason);
     event ClaimCancelled(uint64 indexed revision, uint64 at);
@@ -119,7 +117,9 @@ contract PusakaPlan is CallbackVault {
         onlyServiceProvider
         onlyCallbackSender(reactive)
     {
-        if (!_acceptsDeposits() || observedAt <= _summary.lastHeartbeat || observedAt > block.timestamp) return;
+        if (!_acceptsDeposits() || observedAt <= _summary.lastHeartbeat || observedAt > block.timestamp) {
+            return;
+        }
         if (originChainId != Network.BASE && originChainId != Network.UNICHAIN) return;
 
         if (_summary.status == Status.Triggered) {
@@ -149,7 +149,11 @@ contract PusakaPlan is CallbackVault {
         if (count == 2) _openClaim(ClaimReason.Witnesses);
     }
 
-    function triggerByInactivity(address reactive, uint64 revision) external onlyServiceProvider onlyCallbackSender(reactive) {
+    function triggerByInactivity(address reactive, uint64 revision)
+        external
+        onlyServiceProvider
+        onlyCallbackSender(reactive)
+    {
         if (_summary.status != Status.Active || revision != _summary.revision || block.timestamp < deadline()) return;
         _openClaim(ClaimReason.Inactivity);
     }

@@ -16,6 +16,9 @@ interface ICallbackReserves {
 abstract contract CallbackVault is AbstractCallback, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
+    uint256 private constant DEFER_GAS_PER_RECIPIENT = 30_000;
+    uint256 private constant PUSH_GAS_RESERVE = 75_000;
+
     address public immutable owner;
     bytes32 public immutable planId;
     bytes32 public immutable distributionHash;
@@ -128,33 +131,48 @@ abstract contract CallbackVault is AbstractCallback, ReentrancyGuard {
 
     function _distribute() internal {
         SharesLib.Distribution memory split = _distribution;
-        _distributeAsset(split, address(0), address(this).balance);
-        for (uint256 i; i < _tokens.length; ++i) {
+        uint256 tokenCount = _tokens.length;
+        uint256 recipients = split.heirs.length + 1;
+        _distributeAsset(split, address(0), address(this).balance, tokenCount * recipients);
+        for (uint256 i; i < tokenCount; ++i) {
             address token = _tokens[i];
-            _distributeAsset(split, token, IERC20(token).balanceOf(address(this)));
+            _distributeAsset(split, token, IERC20(token).balanceOf(address(this)), (tokenCount - i - 1) * recipients);
         }
     }
 
-    function _distributeAsset(SharesLib.Distribution memory split, address token, uint256 balance) private {
+    function _distributeAsset(
+        SharesLib.Distribution memory split,
+        address token,
+        uint256 balance,
+        uint256 laterRecipients
+    ) private {
         if (balance == 0) return;
         (uint256 bequestAmount, uint256[] memory heirAmounts) = SharesLib.amounts(split, balance);
-        _payRecipient(token, split.bequest.recipient, bequestAmount);
+        uint256 remaining = laterRecipients + heirAmounts.length;
+        _payRecipient(token, split.bequest.recipient, bequestAmount, remaining);
         for (uint256 i; i < heirAmounts.length; ++i) {
-            _payRecipient(token, split.heirs[i], heirAmounts[i]);
+            _payRecipient(token, split.heirs[i], heirAmounts[i], --remaining);
         }
     }
 
-    function _payRecipient(address token, address recipient, uint256 amount) private {
+    function _payRecipient(address token, address recipient, uint256 amount, uint256 laterRecipients) private {
         if (amount == 0) return;
-        bool sent;
-        if (token == address(0)) {
-            (sent,) = payable(recipient).call{value: amount, gas: 20_000}("");
-        } else {
-            try this.pushToken{gas: 55_000}(token, recipient, amount) {
-                sent = true;
-            } catch {}
-        }
+        // Budget for recording every remaining allocation if push transfers exhaust their gas.
+        uint256 minimum = (laterRecipients + 1) * DEFER_GAS_PER_RECIPIENT + PUSH_GAS_RESERVE;
+        bool sent = gasleft() > minimum && _tryPush(token, recipient, amount);
         if (!sent) deferred[token][recipient] += amount;
         emit AssetPaid(token, recipient, amount, !sent);
+    }
+
+    function _tryPush(address token, address recipient, uint256 amount) private returns (bool) {
+        if (token == address(0)) {
+            (bool sent,) = payable(recipient).call{value: amount, gas: 20_000}("");
+            return sent;
+        }
+        try this.pushToken{gas: 55_000}(token, recipient, amount) {
+            return true;
+        } catch {
+            return false;
+        }
     }
 }

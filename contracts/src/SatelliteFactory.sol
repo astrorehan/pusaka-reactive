@@ -10,9 +10,7 @@ contract SatelliteFactory {
     address[3] private _proofTokens;
     mapping(bytes32 planId => address) public vaults;
 
-    event VaultCreated(
-        address indexed vault, address indexed owner, bytes32 indexed planId, bytes32 distributionHash
-    );
+    event VaultCreated(address indexed vault, address indexed owner, bytes32 indexed planId, bytes32 distributionHash);
 
     error VaultIdUsed();
     error InvalidReactiveSender();

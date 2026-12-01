@@ -1,0 +1,19 @@
+/* The field inside the "Open a plan link" sheet. The sheet itself is the shared Sheet. */
+.olink__label { display: block; font-size: var(--text-15); font-weight: 500; margin-bottom: var(--space-2); }
+.olink__input {
+  width: 100%; min-height: 48px; padding: 0 var(--space-3);
+  border-radius: var(--radius-input); border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.olink__input::placeholder { color: var(--text-muted); }
+.olink__input:focus { border-color: var(--border-strong); background: var(--surface); }
+.olink__input[aria-invalid] { border-color: var(--danger); }
+
+.olink__error {
+  display: flex; gap: var(--space-2); align-items: flex-start;
+  margin-top: var(--space-2); color: var(--danger); font-size: var(--text-15);
+}
+.olink__error[hidden] { display: none; }
+.olink__error svg { width: 16px; height: 16px; stroke-width: 1.5; flex: none; margin-top: 3px; }
+.olink__form .btn { margin-top: var(--space-4); }

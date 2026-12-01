@@ -1,0 +1,67 @@
+import { useEffect } from 'react';
+import { Activity, ArrowRight, Clock3, GitBranch, Send } from 'lucide-react';
+import { ButtonLink } from '../../components/Button';
+import { addressUrl, networks, reactiveContract } from '../../lib/pusaka/chains';
+import { loops, proofOfLifeNote } from '../../lib/pusaka/loops';
+import { HomeFooter } from './HomeFooter';
+import './how-it-works.css';
+
+const ICONS = { heartbeat: Activity, claim: Clock3, payout: Send, satellite: GitBranch };
+
+export function HowItWorksScreen() {
+  useEffect(() => { document.title = 'How it works · Pusaka'; }, []);
+  return (
+    <div className="hiw">
+      <article className="hiw__col">
+        <header className="hiw__intro enter">
+          <h1>How Pusaka works</h1>
+          <p className="hiw__lead">
+            Choose who inherits and how much they receive. Split equally, set custom shares, or use the Islamic faraid template.
+            Name three trusted contacts, set your waiting and review periods, and fund the plan on Base Sepolia.
+            You can link a vault on Unichain Sepolia too.
+          </p>
+        </header>
+        <section className="hiw-section" aria-labelledby="hiw-lifecycle">
+          <h2 id="hiw-lifecycle" className="sr-only">From wallet activity to inheritance</h2>
+          <ol className="timeline">
+            {loops.map(({ kind, title, description }) => {
+              const Icon = ICONS[kind];
+              return (
+                <li key={kind} className="timeline__step">
+                  <span className="timeline__icon" aria-hidden><Icon /></span>
+                  <div>
+                    <h3>{title}</h3>
+                    <p>{description}</p>
+                    {kind === 'heartbeat' && <p>{proofOfLifeNote}</p>}
+                    {kind === 'claim' && <p>Opening a claim starts the review period. Any proof of life while the claim is open cancels it and restarts the waiting time.</p>}
+                    {kind === 'satellite' && <p>Heirs receive funds at their specified addresses. They need no gas, wallet connection or claim transaction.</p>}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+        <section className="hiw-section hiw-tech" aria-labelledby="hiw-chain">
+          <h2 id="hiw-chain">Follow the transactions</h2>
+          <p className="hiw-section__lead">
+            Each loop starts with an on-chain event, runs on Reactive Lasna, and sends a callback to the destination chain.
+            The plan page shows the transaction links and the seconds between their block timestamps when the trace is available.
+          </p>
+          <ul className="tech-links">
+            <li><a className="hiw-ext" href={networks.base.explorer} target="_blank" rel="noreferrer">Base Sepolia</a></li>
+            <li><a className="hiw-ext" href={networks.unichain.explorer} target="_blank" rel="noreferrer">Unichain Sepolia</a></li>
+            <li><a className="hiw-ext" href={reactiveContract ? addressUrl('lasna', reactiveContract) : networks.lasna.explorer} target="_blank" rel="noreferrer">Reactscan Lasna</a></li>
+          </ul>
+        </section>
+        <section className="hiw-cta" aria-labelledby="hiw-try">
+          <h2 id="hiw-try">See a plan in action</h2>
+          <div className="hiw-cta__btns">
+            <ButtonLink to="/plan/demo" icon={<ArrowRight />}>Open the demo plan</ButtonLink>
+            <ButtonLink to="/new" variant="secondary">Create a plan</ButtonLink>
+          </div>
+        </section>
+      </article>
+      <HomeFooter />
+    </div>
+  );
+}

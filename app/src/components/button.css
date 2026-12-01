@@ -1,0 +1,123 @@
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: 44px; padding: 0 var(--space-4);
+  border-radius: var(--radius-button); border: 1px solid transparent;
+  font-weight: 500; font-size: var(--text-15); line-height: 1.2; white-space: nowrap;
+  text-decoration: none; user-select: none;
+  transition: transform var(--dur-press) var(--ease-out), background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Press: scale down while held, release a little faster than the press. */
+.btn:active:not(:disabled) { transform: scale(0.97); transition-duration: 160ms, 150ms, 150ms, 150ms; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn[aria-busy='true']:disabled { opacity: 1; cursor: progress; }
+.btn--lg { min-height: 52px; padding: 0 var(--space-6); font-size: var(--text-16); }
+.btn--block { width: 100%; }
+.btn__icon { display: inline-flex; }
+.btn__label { display: inline-block; }
+.btn__icon svg { width: 20px; height: 20px; stroke-width: 1.5; }
+
+/* A new label (Sign, Sending…, Sent) fades in; the button never jumps between states. */
+.btn__label--swap { animation: btn-label-in 200ms var(--ease-out) both; }
+@keyframes btn-label-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+
+.btn--primary, .btn--primary:visited { background: var(--primary); color: var(--on-primary); }
+.btn--secondary, .btn--secondary:visited { background: var(--surface); color: var(--text); border-color: var(--border); }
+.btn--ghost, .btn--ghost:visited { background: transparent; color: var(--text); }
+.btn--danger, .btn--danger:visited { background: var(--surface); color: var(--danger); border-color: var(--border); }
+
+@media (hover: hover) and (pointer: fine) {
+  .btn--primary:hover:not(:disabled) { background: var(--primary-hover); }
+  .btn--secondary:hover:not(:disabled), .btn--ghost:hover:not(:disabled) { background: var(--surface-hover); }
+  .btn--secondary:hover:not(:disabled) { border-color: var(--border-strong); }
+  .btn--danger:hover:not(:disabled) { background: var(--danger-soft); }
+}
+
+/* Inverse hover (pillFx.ts): the pill swaps its fill and ink, dark for light. The new fill wipes in from the side
+   the mouse enters, with a rounded leading edge, and out toward the side it leaves; the label follows it.
+   --fx-bg, --fx-ink: the hovered colours. --fx-edge: a hairline so a light pill still reads on a light page. */
+.pill-fx {
+  position: relative; isolation: isolate;
+  transition: transform var(--dur-press) var(--ease-out), color 260ms ease, opacity 150ms ease;
+}
+.btn--primary.pill-fx { --fx-bg: var(--surface); --fx-ink: var(--text); --fx-edge: var(--border-strong); }
+.btn--secondary.pill-fx { --fx-bg: var(--primary); --fx-ink: var(--on-primary); --fx-edge: transparent; }
+.pill-fx::before {
+  content: ''; position: absolute; inset: -1px; z-index: -1; pointer-events: none;
+  border-radius: inherit; background: var(--fx-bg); box-shadow: inset 0 0 0 1px var(--fx-edge);
+  clip-path: inset(0 100% 0 0 round 999px);
+  transition: clip-path 520ms var(--ease-out);
+}
+.pill-fx[data-fx-from='right']::before { clip-path: inset(0 0 0 100% round 999px); }
+.pill-fx[data-fx-on]:not(:disabled)::before { clip-path: inset(0 round 999px); }
+.pill-fx[data-fx-on]:not(:disabled) { color: var(--fx-ink); }
+.pill-fx[data-fx-snap]::before { transition: none; }
+/* The layer does the hover; the button's own hover shade would show at the wipe's edge. */
+@media (hover: hover) and (pointer: fine) {
+  .btn--primary.pill-fx:hover:not(:disabled) { background: var(--primary); }
+  .btn--secondary.pill-fx:hover:not(:disabled) { background: var(--surface); border-color: var(--border); }
+}
+
+/* Heirloom gold sheen for the key action button: calm brushed-gold rim + periodic light sweep. */
+.btn--gold-shine {
+  position: relative;
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--hero-gold, #E3CA8E) 78%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 247, 219, 0.45),
+    0 0 0 1px color-mix(in srgb, var(--hero-gold, #E3CA8E) 34%, transparent),
+    0 10px 24px -12px rgba(147, 99, 58, 0.56);
+}
+.btn--gold-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    108deg,
+    transparent 20%,
+    rgba(227, 202, 142, 0.16) 39%,
+    rgba(255, 245, 209, 0.54) 50%,
+    rgba(227, 202, 142, 0.16) 61%,
+    transparent 80%
+  );
+  transform: translateX(-130%) skewX(-18deg);
+  animation: btn-gold-sweep 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.btn--gold-shine:disabled::after { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .btn--gold-shine::after {
+    background: linear-gradient(
+      108deg,
+      transparent 20%,
+      rgba(176, 128, 52, 0.16) 39%,
+      rgba(255, 249, 224, 0.62) 50%,
+      rgba(176, 128, 52, 0.16) 61%,
+      transparent 80%
+    );
+  }
+}
+:root[data-theme='dark'] .btn--gold-shine::after {
+  background: linear-gradient(
+    108deg,
+    transparent 20%,
+    rgba(176, 128, 52, 0.16) 39%,
+    rgba(255, 249, 224, 0.62) 50%,
+    rgba(176, 128, 52, 0.16) 61%,
+    transparent 80%
+  );
+}
+@keyframes btn-gold-sweep {
+  0%, 54% { transform: translateX(-130%) skewX(-18deg); opacity: 0; }
+  60% { opacity: 1; }
+  88% { transform: translateX(135%) skewX(-18deg); opacity: 1; }
+  94%, 100% { transform: translateX(135%) skewX(-18deg); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled) { transform: none; }
+  .btn__label--swap { animation-name: btn-label-fade; }
+  .btn--gold-shine::after { animation: none; opacity: 0; }
+  @keyframes btn-label-fade { from { opacity: 0; } to { opacity: 1; } }
+}

@@ -1,0 +1,91 @@
+.home { --page: 1200px; }
+
+/* ---------------------------------------------------------------- hero */
+
+/* The first screen holds only the header and the hero. --shell-top is the measured height of the banner and header. */
+.home-hero {
+  max-width: var(--page); margin: 0 auto;
+  min-height: calc(100svh - var(--shell-top, 96px));
+  padding: var(--space-2) var(--gutter) var(--space-12);
+  display: grid; align-content: center; justify-items: center; gap: var(--space-4);
+  text-align: center;
+}
+.home-hero__text { max-width: 560px; display: grid; justify-items: center; }
+
+.home-eyebrow {
+  font-size: var(--text-13); font-weight: 500; color: var(--gold);
+  text-transform: uppercase; letter-spacing: 0.06em;
+}
+@media (min-width: 390px) { .home-eyebrow { letter-spacing: 0.1em; } }
+.home-hero__title {
+  margin-top: var(--space-3);
+  font-size: var(--text-32); line-height: 1.12; letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.home-hero__lead {
+  margin-top: var(--space-4);
+  color: var(--text-muted); font-size: var(--text-16);
+  text-wrap: pretty;
+}
+.home-hero__ctas {
+  margin-top: var(--space-6);
+  display: flex; flex-wrap: wrap; gap: var(--space-2); width: 100%; justify-content: center;
+}
+.home-hero__ctas .btn { flex: 1 1 0; min-width: max-content; text-decoration: none; padding: 0 var(--space-4); }
+.home-hero__more { margin-top: var(--space-2); display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--space-6); }
+
+.home-textlink {
+  display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px;
+  background: none; border: 0; padding: 0;
+  font-size: var(--text-15); color: var(--text-muted); text-decoration: none;
+}
+.home-textlink svg { width: 16px; height: 16px; stroke-width: 1.5; }
+.home-textlink__em { color: var(--text); font-weight: 500; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 4px; transition: text-decoration-color 150ms ease; }
+@media (hover: hover) and (pointer: fine) { .home-textlink:hover .home-textlink__em { text-decoration-color: currentColor; } }
+
+@media (min-width: 390px) {
+  .home-hero__title { font-size: var(--text-40); }
+}
+@media (min-width: 560px) {
+  .home-hero__ctas { width: auto; }
+  .home-hero__ctas .btn { flex: 0 0 auto; padding: 0 var(--space-6); }
+  .home-hero__lead { font-size: var(--text-20); line-height: 1.45; }
+}
+@media (min-width: 1024px) {
+  .home-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-16); text-align: left; justify-items: stretch; align-items: center;
+  }
+  .home-hero__text { justify-items: start; max-width: 540px; justify-self: end; }
+  .home-hero__ctas, .home-hero__more { justify-content: flex-start; }
+}
+/* Display size: "enormous text" for the desktop first impression (DESIGN.md "Type"). */
+@media (min-width: 1280px) {
+  .home-hero__title { font-size: var(--text-56); line-height: 1.06; letter-spacing: -0.025em; }
+}
+
+/* ---------------------------------------------------------------- built with */
+
+.home-built {
+  max-width: var(--page); margin: 0 auto; padding: var(--space-8) var(--gutter);
+  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  display: grid; justify-items: center; gap: var(--space-3);
+}
+.home-label {
+  font-size: var(--text-13); font-weight: 500; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.1em;
+}
+.home-built__list {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2) var(--space-8);
+}
+.home-built__list li { color: var(--text-muted); font-weight: 600; font-size: var(--text-16); letter-spacing: -0.01em; }
+
+/* ---------------------------------------------------------------- links */
+
+.home-arrowlink {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px;
+  color: var(--text); font-weight: 500; text-decoration: none;
+}
+.home-arrowlink svg { width: 16px; height: 16px; stroke-width: 1.5; transition: transform 150ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .home-arrowlink:hover svg { transform: translateX(2px); } }

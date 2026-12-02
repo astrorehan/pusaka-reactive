@@ -6,12 +6,13 @@ import { isAddressEqual, type Address, type Hash } from 'viem';
 import { confirmPlan, confirmSatellite, newPlanSalt, readPreparedVault, submitPlan, submitSatellite, transactionError } from '../../lib/pusaka/adapter';
 import { demoDefault, registry, satelliteFactory } from '../../lib/pusaka/chains';
 import { createDemoPlan, demoOwner } from '../../lib/pusaka/demo';
-import { planPath } from '../../lib/pusaka/paths';
+import { readyPath } from '../../lib/pusaka/paths';
 import { useTransaction } from '../../lib/pusaka/useTransaction';
 import { Progress } from './Progress';
 import { StepHeirs } from './StepHeirs';
 import { StepSettings } from './StepSettings';
 import { StepReview } from './StepReview';
+import type { PlanRegistration } from './SuccessScreen';
 import { fillExample, fundingError, heirErrors, initialDraft, planInput, resolve, settingsErrors, type Draft, type Step, type Vis } from './model';
 import './create.css';
 
@@ -21,7 +22,7 @@ const TITLES = {
   3: ['Review and fund your plan', 'Check your shares and add the initial Base Sepolia deposit.'],
 };
 
-type SavedDraft = { draft: Draft; salt: Hash; owner: Address };
+type SavedDraft = { draft: Draft; salt: Hash; owner: Address; vaultHash?: Hash };
 
 function readDraft(key: string): SavedDraft | null {
   try {
@@ -51,6 +52,7 @@ function CreateWizard({ demo, initialSplit }: { demo: boolean; initialSplit: str
   const [saved] = useState(() => demo ? null : readDraft(draftKey));
   const [salt, setSalt] = useState(() => saved?.salt ?? newPlanSalt());
   const [submissionOwner, setSubmissionOwner] = useState(saved?.owner);
+  const [preparedHash, setPreparedHash] = useState(saved?.vaultHash);
   const homeTx = useTransaction(demo ? undefined : `pusaka-register:${registry}`);
   const satelliteTx = useTransaction(demo ? undefined : `pusaka-vault:${satelliteFactory}`);
   const [step, setStep] = useState<Step>(homeTx.hash || satelliteTx.hash || saved ? 3 : 1);
@@ -79,6 +81,7 @@ function CreateWizard({ demo, initialSplit }: { demo: boolean; initialSplit: str
       saveDraft(draftKey, null);
       setSalt(newPlanSalt());
       setSubmissionOwner(undefined);
+      setPreparedHash(undefined);
     }
     setStep(next);
     setAttempted(false);
@@ -100,6 +103,14 @@ function CreateWizard({ demo, initialSplit }: { demo: boolean; initialSplit: str
     go(step === 1 ? 2 : 3);
   }
 
+  function showSuccess(id: string, hash?: Hash, vaultHash?: Hash) {
+    const state: PlanRegistration = {
+      id, hash, vaultHash, amount: draft.funding,
+      names: Object.fromEntries(resolved.heirs.map(({ address, name }) => [address.toLowerCase(), name.trim()])),
+    };
+    void navigate(readyPath(id), { replace: true, state });
+  }
+
   async function publish() {
     if (publishing.current) return;
     if (!homeTx.hash && (!owner || Object.keys(heirs).length || Object.keys(settings).length || amountError)) {
@@ -114,7 +125,7 @@ function CreateWizard({ demo, initialSplit }: { demo: boolean; initialSplit: str
     }
     setLocalError(null);
     if (demo) {
-      void navigate(planPath(createDemoPlan(planInput(draft, resolved))), { replace: true });
+      showSuccess(createDemoPlan(planInput(draft, resolved)));
       return;
     }
     publishing.current = true;
@@ -123,18 +134,25 @@ function CreateWizard({ demo, initialSplit }: { demo: boolean; initialSplit: str
       const input = homeTx.hash ? null : planInput(draft, resolved);
       if (input && owner) {
         setSubmissionOwner(owner);
-        saveDraft(draftKey, { draft, salt, owner });
+        saveDraft(draftKey, { draft, salt, owner, vaultHash: preparedHash });
       }
       let vault = null;
+      let vaultHash = preparedHash;
       if (input?.useSatellite) {
         vault = satelliteTx.hash ? null : await readPreparedVault(owner!, salt);
-        if (!vault) vault = await satelliteTx.run(() => submitSatellite(input, owner!, salt), confirmSatellite) ?? null;
-        if (!vault) return;
+        if (!vault) {
+          const deployed = await satelliteTx.run(() => submitSatellite(input, owner!, salt), confirmSatellite);
+          if (!deployed) return;
+          vault = deployed.address;
+          vaultHash = deployed.hash;
+          setPreparedHash(vaultHash);
+          saveDraft(draftKey, { draft, salt, owner: owner!, vaultHash });
+        }
       }
       const result = await homeTx.run(() => submitPlan(input!, owner!, salt, vault), confirmPlan);
       if (result) {
         saveDraft(draftKey, null);
-        void navigate(planPath(result), { replace: true });
+        showSuccess(result.address, result.hash, vaultHash);
       }
     } catch (error) {
       setLocalError(transactionError(error));

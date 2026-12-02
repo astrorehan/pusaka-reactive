@@ -17,3 +17,4 @@
 .olink__error[hidden] { display: none; }
 .olink__error svg { width: 16px; height: 16px; stroke-width: 1.5; flex: none; margin-top: 3px; }
 .olink__form .btn { margin-top: var(--space-4); }
+.olink__form .btn--ghost { margin-top: var(--space-1); }

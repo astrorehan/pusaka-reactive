@@ -1,12 +1,15 @@
 import {
-  BaseError, UserRejectedRequestError, encodeAbiParameters, isAddressEqual, keccak256, parseEventLogs, toHex, zeroAddress,
+  BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, UserRejectedRequestError, encodeAbiParameters,
+  isAddressEqual, keccak256, parseEventLogs, toHex, zeroAddress,
   type Address, type Hash, type TransactionReceipt,
 } from 'viem';
 import { getConnection, getWalletClient, switchChain } from 'wagmi/actions';
-import { planAbi, registryAbi, satelliteAbi, satelliteFactoryAbi } from './abi';
-import { clients, networks, registry, satelliteFactory } from './chains';
+import { callbackProxyAbi, planAbi, reactiveAbi, registryAbi, satelliteAbi, satelliteFactoryAbi } from './abi';
+import { actionNetwork } from './actions';
+import { callbackProxies, clients, networks, reactiveContract, registry, satelliteFactory } from './chains';
 import { logRanges } from './logRanges';
 import { availableShares, WAD } from './math';
+import { recordedLoops, recordedPlan } from './recordedDemo';
 import type { Plan, PlanAction, PlanInput, PlanStatus, Relation, Vault, VaultNetwork } from './types';
 import { walletConfig } from './wagmi';
 
@@ -50,10 +53,17 @@ export async function readLatestPlan(account: Address) {
   return plan === zeroAddress ? null : plan;
 }
 
-type Payments = NonNullable<Vault['payments']>;
-const settledNativePayments = new Map<string, { paid: bigint; payments: Payments }>();
+export async function readPlanMonitoring(plan: Plan) {
+  const router = reactiveContract ?? await clients.base.readContract({ address: requiredRegistry(), abi: registryAbi, functionName: 'reactiveSender' });
+  const watched = await clients.lasna.readContract({ address: router, abi: reactiveAbi, functionName: 'watchedPlan', args: [plan.owner] });
+  return { router, watching: isAddressEqual(watched, plan.vaults[0].address) };
+}
 
-async function nativePayments(network: VaultNetwork, address: Address, homePayoutAt: bigint): Promise<{ paid: bigint; payments: Payments } | null> {
+type Payments = NonNullable<Vault['payments']>;
+type Settlement = { paid: bigint; payments: Payments; payoutHash: Hash };
+const settledNativePayments = new Map<string, Settlement>();
+
+async function nativePayments(network: VaultNetwork, address: Address, homePayoutAt: bigint): Promise<Settlement | null> {
   const key = `${network}:${address}`;
   let settled = settledNativePayments.get(key);
   const client = clients[network];
@@ -70,7 +80,7 @@ async function nativePayments(network: VaultNetwork, address: Address, homePayou
       paid += event.args.amount;
       payments[event.args.recipient.toLowerCase()] = { amount: event.args.amount, deferred: event.args.deferred };
     }
-    settled = { paid, payments };
+    settled = { paid, payments, payoutHash: hash };
     settledNativePayments.set(key, settled);
   }
   const entries = await Promise.all(Object.entries(settled.payments).map(async ([recipient, payment]) => {
@@ -80,10 +90,12 @@ async function nativePayments(network: VaultNetwork, address: Address, homePayou
     }).catch(() => null);
     return [recipient, { ...payment, deferred: outstanding !== 0n }] as const;
   }));
-  return { paid: settled.paid, payments: Object.fromEntries(entries) };
+  return { ...settled, payments: Object.fromEntries(entries) };
 }
 
 async function findPayoutHash(network: VaultNetwork, address: Address, tip: bigint, homePayoutAt: bigint) {
+  const recorded = network === 'base' ? recordedLoops.payout.callback : recordedLoops.satellite.callback;
+  if (isAddressEqual(address, recordedPlan) && homePayoutAt === BigInt(recordedLoops.payout.callback.timestamp)) return recorded.hash;
   async function search(pages: ReturnType<typeof logRanges>) {
     const logs = network === 'base'
       ? (await Promise.all(pages.map((page) => clients.base.getContractEvents({
@@ -123,16 +135,33 @@ async function readWitnesses(address: Address, witnesses: Address[], revision: b
   }));
 }
 
+export class PlanNotFound extends Error {}
+
+async function callbackFunds(network: VaultNetwork, address: Address, blockNumber?: bigint) {
+  const proxy = { address: callbackProxies[network], abi: callbackProxyAbi, args: [address] } as const;
+  const [reserve, debt] = await clients[network].multicall({
+    allowFailure: false, deployless: true, blockNumber,
+    contracts: [{ ...proxy, functionName: 'reserves' }, { ...proxy, functionName: 'debt' }],
+  });
+  return { reserve, debt };
+}
+
 export async function readLivePlan(address: Address): Promise<Plan> {
   const registryAddress = requiredRegistry();
   const base = clients.base;
-  const blockNumber = await base.getBlockNumber();
+  const block = await base.getBlock({ blockTag: 'latest' });
+  const blockNumber = block.number;
   const contract = { address, abi: planAbi } as const;
-  const contractId = await base.readContract({ ...contract, functionName: 'planId', blockNumber });
+  const contractId = await base.readContract({ ...contract, functionName: 'planId', blockNumber }).catch((error: unknown) => {
+    if (error instanceof BaseError && error.walk((cause) => cause instanceof ContractFunctionZeroDataError || cause instanceof ContractFunctionRevertedError)) {
+      throw new PlanNotFound('This address does not point to a Pusaka plan on Base Sepolia.');
+    }
+    throw error;
+  });
   const registered = await base.readContract({
     address: registryAddress, abi: registryAbi, functionName: 'plans', args: [contractId], blockNumber,
   });
-  if (!isAddressEqual(registered, address)) throw new Error('This address is missing from the Pusaka registry on Base Sepolia.');
+  if (!isAddressEqual(registered, address)) throw new PlanNotFound('This address is missing from the Pusaka registry on Base Sepolia.');
 
   const [owner, distribution, first, second, third, wait, review, summary, satellite] = await base.multicall({
     allowFailure: false,
@@ -151,14 +180,15 @@ export async function readLivePlan(address: Address): Promise<Plan> {
     ],
   });
   const status = statusByIndex[summary.status] ?? 'unknown';
-  const paidOut = status === 'unknown' ? null : status === 'distributed';
+  const homeState = status === 'distributed' ? 'paid' : status === 'closed' ? 'released' : status === 'unknown' ? 'unknown' : 'open';
   const witnessRevision = status === 'distributed' ? summary.revision - 2n
     : status === 'review' || status === 'closed' ? summary.revision - 1n : summary.revision;
-  const [witnesses, balance, settled, remote] = await Promise.all([
+  const [witnesses, balance, settled, remote, fees] = await Promise.all([
     readWitnesses(address, [first, second, third], witnessRevision, summary.witnessCount, blockNumber),
     base.getBalance({ address, blockNumber }).catch(() => null),
-    paidOut ? nativePayments('base', address, summary.distributedAt).catch(() => null) : null,
+    homeState === 'paid' ? nativePayments('base', address, summary.distributedAt).catch(() => null) : null,
     satellite === zeroAddress ? null : readSatellite(satellite, summary.distributedAt),
+    callbackFunds('base', address, blockNumber).catch(() => undefined),
   ]);
   if (!distribution.heirs.length || distribution.heirs.length !== distribution.weights.length) {
     throw new Error('This contract returned an invalid list of heirs.');
@@ -173,9 +203,13 @@ export async function readLivePlan(address: Address): Promise<Plan> {
     waitingPeriod: Number(wait),
     reviewPeriod: Number(review),
     lastAlive: Number(summary.lastHeartbeat),
+    observedAt: Number(block.timestamp),
+    deadline: Number(summary.deadline),
     claimOpenedAt: summary.triggeredAt === 0n ? null : Number(summary.triggeredAt),
+    reviewEndsAt: summary.reviewEndsAt === 0n ? undefined : Number(summary.reviewEndsAt),
+    claimReason: summary.claimReason === 1 ? 'inactivity' : summary.claimReason === 2 ? 'contacts' : undefined,
     status,
-    vaults: [{ chain: 'base', address, balance, paid: settled?.paid ?? null, paidOut, payments: settled?.payments }, ...(remote ? [remote] : [])],
+    vaults: [{ chain: 'base', address, balance, state: homeState, paid: null, callbackFunds: fees, ...settled }, ...(remote ? [remote] : [])],
     demo: false,
     bequestShare: distribution.bequest.share,
   };
@@ -183,12 +217,14 @@ export async function readLivePlan(address: Address): Promise<Plan> {
 
 async function readSatellite(address: Address, homePayoutAt: bigint): Promise<Vault> {
   const client = clients.unichain;
-  const [balance, status] = await Promise.all([
+  const [balance, status, fees] = await Promise.all([
     client.getBalance({ address }).catch(() => null),
     client.readContract({ address, abi: satelliteAbi, functionName: 'status' }).catch(() => null),
+    callbackFunds('unichain', address).catch(() => undefined),
   ]);
   const settled = status === 1 ? await nativePayments('unichain', address, homePayoutAt).catch(() => null) : null;
-  return { chain: 'unichain', address, balance, paid: settled?.paid ?? null, paidOut: status === null ? null : status === 1, payments: settled?.payments };
+  const state = status === 0 ? 'open' : status === 1 ? 'paid' : status === 2 ? 'released' : 'unknown';
+  return { chain: 'unichain', address, balance, state, paid: null, callbackFunds: fees, ...settled };
 }
 
 export async function readPreparedVault(account: Address, salt: Hash) {
@@ -289,7 +325,7 @@ export async function confirmSatellite(hash: Hash, onReplacement?: (hash: Hash) 
   if (!creation || !isAddressEqual(creation.args.owner, receipt.from)) {
     throw new Error('The transaction was mined. The vault event could not be decoded. Check the transaction before trying again.');
   }
-  return creation.args.vault;
+  return { address: creation.args.vault, hash: receipt.transactionHash };
 }
 
 export async function confirmPlan(hash: Hash, onReplacement?: (hash: Hash) => void) {
@@ -301,39 +337,123 @@ export async function confirmPlan(hash: Hash, onReplacement?: (hash: Hash) => vo
   if (!registration || !isAddressEqual(registration.args.owner, receipt.from)) {
     throw new Error('The transaction was mined. The registry event could not be decoded. Check the transaction before trying again.');
   }
-  return registration.args.plan;
+  const address = await clients.base.readContract({
+    address: registryAddress, abi: registryAbi, functionName: 'plans', args: [registration.args.planId], blockNumber: receipt.blockNumber,
+  });
+  if (!isAddressEqual(address, registration.args.plan)) throw new Error('The confirmed registration does not match the registry. Check the transaction on Base Sepolia.');
+  return { address, hash: receipt.transactionHash };
 }
 
-export async function submitPlanAction(plan: Plan, action: PlanAction, account: Address) {
-  const functionName = action === 'confirmClaim' ? 'confirmWitness' : 'checkIn';
+const planFunctions = { checkIn: 'checkIn', confirmClaim: 'confirmWitness', cancelPlan: 'cancel', finalizePayout: 'finalizePublic' } as const;
+
+export async function confirmPlanPayout(plan: Plan, hash: Hash, onReplacement?: (hash: Hash) => void) {
+  const receipt = await waitForTransaction('base', hash, onReplacement);
   const address = plan.vaults[0].address;
-  const { request } = await clients.base.simulateContract({ address, abi: planAbi, functionName, account });
+  const payout = parseEventLogs({ abi: planAbi, eventName: 'Distributed', logs: receipt.logs });
+  if (payout.some((event) => isAddressEqual(event.address, address))) return receipt;
+
+  const summary = await clients.base.readContract({ address, abi: planAbi, functionName: 'summary', blockNumber: receipt.blockNumber });
+  if (statusByIndex[summary.status] !== 'distributed') {
+    throw new FailedTransaction('The plan did not distribute. Refresh the plan and check the review period before trying again.');
+  }
+  return receipt;
+}
+
+export async function submitPlanAction(plan: Plan, action: PlanAction, account: Address, amount?: bigint, recipient?: Address) {
+  const home = plan.vaults[0].address;
+  if (typeof action === 'string') {
+    const { request } = await clients.base.simulateContract({ address: home, abi: planAbi, functionName: planFunctions[action], account });
+    const wallet = await walletFor('base', account);
+    return wallet.writeContract({ ...request, chain: networks.base.chain });
+  }
+
+  const vault = plan.vaults.find(({ chain }) => chain === action.chain);
+  if (!vault) throw new Error('This plan has no vault on the selected chain.');
+  const network = actionNetwork(plan, action);
+  const client = clients[network];
+  const chain = networks[network].chain;
+  const address = action.chain === network ? vault.address : home;
+  const contract = { address, abi: network === 'base' ? planAbi : satelliteAbi, account } as const;
+  if (action.kind === 'recover') {
+    if (!recipient) throw new Error('Enter a receiving address.');
+    const { request } = await client.simulateContract({ ...contract, functionName: 'withdrawDeferred', args: [zeroAddress, recipient] });
+    const wallet = await walletFor(network, account);
+    return wallet.writeContract({ ...request, chain });
+  }
+
+  if (amount === undefined || amount <= 0n) throw new Error('Enter a positive amount.');
+  if (!isAddressEqual(plan.owner, account)) throw new Error('Connect the plan owner’s wallet for this action.');
+  if (action.kind === 'deposit') {
+    const balance = await client.getBalance({ address });
+    if (availableShares(balance + amount, plan.heirs, plan.bequestShare).some((share) => share === 0n)) {
+      throw new Error('Increase the deposit so every heir receives a share.');
+    }
+    await client.estimateGas({ account, to: address, value: amount });
+    const wallet = await walletFor(network, account);
+    return wallet.sendTransaction({ chain, to: address, value: amount });
+  }
+  if (network !== action.chain) return submitSatelliteWithdrawal(home, vault.address, account, amount);
+  if (action.kind === 'fees') {
+    const { request } = await client.simulateContract({ ...contract, functionName: 'fundCallbacks', value: amount });
+    const wallet = await walletFor(network, account);
+    return wallet.writeContract({ ...request, chain });
+  }
+  const balance = await client.getBalance({ address });
+  if (amount > balance) throw new Error('The withdrawal exceeds the current vault balance.');
+  const { request } = await client.simulateContract({ ...contract, functionName: 'withdraw', args: [zeroAddress, amount] });
+  const wallet = await walletFor(network, account);
+  return wallet.writeContract({ ...request, chain });
+}
+
+async function submitSatelliteWithdrawal(home: Address, satellite: Address, account: Address, amount: bigint) {
+  const balance = await clients.unichain.getBalance({ address: satellite });
+  if (amount > balance) throw new Error('The withdrawal exceeds the current Unichain vault balance.');
+  const { request } = await clients.base.simulateContract({
+    address: home, abi: planAbi, functionName: 'requestSatelliteWithdrawal', args: [zeroAddress, amount], account,
+  });
   const wallet = await walletFor('base', account);
   return wallet.writeContract({ ...request, chain: networks.base.chain });
 }
 
-export async function fundPlanVault(plan: Plan, network: VaultNetwork, amount: bigint, account: Address, fees: boolean) {
-  const current = await readLivePlan(plan.vaults[0].address);
-  const vault = current.vaults.find(({ chain }) => chain === network);
-  const open = current.status === 'active' || current.status === 'review' || (fees && network === 'unichain' && current.status === 'distributed');
-  if (!vault || !open || vault.paidOut || !isAddressEqual(current.owner, account)) {
-    throw new Error('Only the owner can fund a vault with an open payout.');
-  }
-  if (fees) {
-    const { request } = await clients[network].simulateContract({
-      address: vault.address, abi: planAbi, functionName: 'fundCallbacks', account, value: amount,
-    });
-    const wallet = await walletFor(network, account);
-    return wallet.writeContract({ ...request, chain: networks[network].chain });
-  }
-  await clients[network].estimateGas({ account, to: vault.address, value: amount });
-  const wallet = await walletFor(network, account);
-  return wallet.sendTransaction({ chain: networks[network].chain, to: vault.address, value: amount });
+export function satelliteWithdrawalNonce(home: Address, receipt: TransactionReceipt) {
+  const [event] = parseEventLogs({
+    abi: planAbi, eventName: 'SatelliteWithdrawalRequested', logs: receipt.logs.filter((log) => isAddressEqual(log.address, home)),
+  });
+  return event?.args.nonce;
 }
+
+export async function readSatelliteWithdrawal(address: Address, nonce: bigint) {
+  const client = clients.unichain;
+  const delivered = await client.readContract({ address, abi: satelliteAbi, functionName: 'withdrawalProcessed', args: [nonce] });
+  if (!delivered) return { delivered };
+  const tip = await client.getBlockNumber();
+  const pages = await Promise.allSettled(logRanges('unichain', tip).map((page) =>
+    client.getContractEvents({ address, abi: satelliteAbi, eventName: 'SatelliteWithdrawal', args: { nonce }, strict: true, ...page }),
+  ));
+  const event = pages.flatMap((page) => page.status === 'fulfilled' ? page.value : [])[0];
+  return { delivered, hash: event?.transactionHash };
+}
+
+const contractMessages: Record<string, string> = {
+  NotOwner: 'Connect the plan owner’s wallet for this action.',
+  WrongStatus: 'The plan state changed. Refresh the plan before trying again.',
+  ReviewClosed: 'The review period has ended.',
+  InvalidPeriods: 'The waiting time and review period must each be at least one minute.',
+  NotWitness: 'Connect a wallet listed as a trusted contact.',
+  AlreadyConfirmed: 'This contact already confirmed the current claim.',
+  VaultClosed: 'The vault can’t accept this action in its current state.',
+  NativeTransferFailed: 'The receiving address could not accept ETH. Check the amount and receiving address.',
+  NothingToWithdraw: 'This address has no deferred ETH to withdraw.',
+};
 
 export function transactionError(error: unknown) {
   if (error instanceof BaseError) {
     if (error.walk((cause) => cause instanceof UserRejectedRequestError)) return 'The request was declined in your wallet.';
+    const reverted = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
+    if (reverted instanceof ContractFunctionRevertedError) {
+      return contractMessages[reverted.data?.errorName ?? ''] ?? 'The contract refused this transaction. Refresh the plan and check the details.';
+    }
+    if (/0x[\da-f]+/i.test(error.shortMessage)) return 'The network could not complete the request. Check your wallet and try again.';
     return error.shortMessage;
   }
   if (error instanceof Error) return error.message;

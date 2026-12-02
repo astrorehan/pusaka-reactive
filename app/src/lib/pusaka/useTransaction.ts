@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
-import type { Hash } from 'viem';
+import type { Address, Hash } from 'viem';
+import { actionTransactionKey } from './actions';
 import { FailedTransaction, transactionError } from './adapter';
+import type { Plan, PlanAction, VaultNetwork } from './types';
 
 function pendingHash(key: string | undefined): Hash | null {
   if (!key) return null;
@@ -8,6 +10,10 @@ function pendingHash(key: string | undefined): Hash | null {
     const hash = sessionStorage.getItem(key);
     return hash && /^0x[\da-f]{64}$/i.test(hash) ? hash as Hash : null;
   } catch { return null; }
+}
+
+export function pendingAction(plan: Plan, action: PlanAction, network: VaultNetwork, heir?: Address) {
+  return !plan.demo && pendingHash(actionTransactionKey(plan, action, network, heir)) !== null;
 }
 
 export function useTransaction(key?: string) {

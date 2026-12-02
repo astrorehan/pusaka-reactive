@@ -1,9 +1,8 @@
 // The desktop header links. Letters near the pointer grow and thicken, like a dock, and glide back when it
 // leaves. Each letter's pull comes from where it sits at rest, so the growing word never feeds back into itself.
 // Touch screens and reduced motion get the plain links.
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { NavLink } from 'react-router-dom';
-import { REPO_URL } from './banner-config';
 
 /** Pull falls off with horizontal distance from the pointer (px, gaussian width). */
 const REACH = 46;
@@ -108,14 +107,11 @@ function useDock(nav: RefObject<HTMLElement | null>) {
 export function DockNav() {
   const ref = useRef<HTMLElement>(null);
   useDock(ref);
-  const ext = (href: string, children: ReactNode) => (
-    <a href={href} target="_blank" rel="noreferrer">{children}</a>
-  );
   return (
     <nav ref={ref} className="header__links dock" aria-label="Main">
       <NavLink to="/how-it-works"><Letters text="How it works" /></NavLink>
-      <NavLink to="/plan" end><Letters text="Find a plan" /></NavLink>
-      {ext(REPO_URL, <Letters text="GitHub" />)}
+      <NavLink to="/demo"><Letters text="Demo" /></NavLink>
+      <NavLink to="/plan"><Letters text="Find a plan" /></NavLink>
     </nav>
   );
 }

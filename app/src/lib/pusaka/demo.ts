@@ -1,5 +1,6 @@
 import { parseEther, type Address } from 'viem';
-import { reviewDeadline, unixNow } from './math';
+import { actionAvailable } from './actions';
+import { availableShares, reviewDeadline, unixNow } from './math';
 import type { LoopKind, LoopTrace, Network, Plan, PlanAction, PlanInput, VaultNetwork } from './types';
 
 function demoAddress(index: number): Address {
@@ -25,9 +26,12 @@ interface DemoRecord {
   confirmations: Address[];
   claimByContacts: number | null;
   history: LoopTrace[];
+  closedAt?: number;
+  reserves?: Partial<Record<VaultNetwork, string>>;
 }
 
-type DemoOperation = PlanAction | 'transfer' | 'advance' | { fund: VaultNetwork; amount: bigint };
+type DemoOperation = Exclude<PlanAction, object | 'finalizePayout'> | 'transfer' | 'advance'
+  | { kind: 'deposit' | 'fees' | 'withdraw'; chain: VaultNetwork; amount: bigint };
 
 const keyFor = (id: string) => `pusaka-demo-v1:${id}`;
 const memory = new Map<string, DemoRecord>();
@@ -68,14 +72,27 @@ function newDemo(input: PlanInput, address: Address, lastAlive: number): DemoRec
   };
 }
 
-export function resetExample(now = unixNow()) {
+function exampleRecord(lastAlive: number) {
   const record = newDemo({
     heirs: demoHeirs, split: 'custom', witnesses: demoContacts, ...demoPeriods,
     useSatellite: true, funding: parseEther('0.08'),
-  }, demoAddress(4095), now - 85);
+  }, demoAddress(4095), lastAlive);
   record.remote = String(parseEther('0.04'));
+  return record;
+}
+
+export function resetExample(now = unixNow()) {
+  const record = exampleRecord(now - 85);
   record.history = [trace('heartbeat', 'unichain', record.lastAlive - 4, 'base', 4)];
   storeRecord('demo', record);
+}
+
+export function readGuidedDemo(start: number, stage: number) {
+  const record = exampleRecord(stage === 0 ? start - 85 : start);
+  if (stage > 0) record.history = [trace('heartbeat', 'unichain', start - 4, 'base', 4)];
+  const claim = start + demoPeriods.waitingPeriod + 3;
+  const payout = claim + demoPeriods.reviewPeriod + 3 + 5;
+  return snapshot('demo', record, stage < 2 ? start : stage === 2 ? claim : payout);
 }
 
 export function createDemoPlan(input: PlanInput) {
@@ -98,11 +115,13 @@ function snapshot(id: string, record: DemoRecord, realTime: number) {
   const openAt = record.claimByContacts ?? lastAlive + input.waitingPeriod + 3;
   const finalizeAt = openAt + input.reviewPeriod + 3;
   const satelliteAt = finalizeAt + 5;
-  const status = now >= finalizeAt ? 'distributed' : now >= openAt ? 'review' : 'active';
+  const status = record.closedAt !== undefined ? 'closed' : now >= finalizeAt ? 'distributed' : now >= openAt ? 'review' : 'active';
   const homePaid = status === 'distributed';
-  const satellitePaid = now >= satelliteAt;
+  const satellitePaid = homePaid && now >= satelliteAt;
+  const closed = status === 'closed';
   const funding = BigInt(input.funding);
   const remote = BigInt(record.remote);
+  const callbackFunds = (chain: VaultNetwork) => ({ reserve: BigInt(record.reserves?.[chain] ?? '0'), debt: 0n });
   const plan: Plan = {
     id,
     owner: demoOwner,
@@ -112,18 +131,21 @@ function snapshot(id: string, record: DemoRecord, realTime: number) {
     waitingPeriod: input.waitingPeriod,
     reviewPeriod: input.reviewPeriod,
     lastAlive,
-    claimOpenedAt: status === 'active' ? null : openAt,
+    claimOpenedAt: status === 'review' || homePaid ? openAt : null,
+    claimReason: status === 'review' || homePaid ? record.claimByContacts === null ? 'inactivity' : 'contacts' : undefined,
     status,
     vaults: [
-      { chain: 'base', address: record.address, balance: homePaid ? 0n : funding, paid: homePaid ? funding : null, paidOut: homePaid },
+      { chain: 'base', address: record.address, balance: homePaid ? 0n : funding, paid: homePaid ? funding : null,
+        state: homePaid ? 'paid' : closed ? 'released' : 'open', callbackFunds: callbackFunds('base') },
       ...((input.useSatellite || ('satellite' in input && !!input.satellite)) ? [{
-        chain: 'unichain' as const, address: demoSatellite, balance: satellitePaid ? 0n : remote, paid: satellitePaid ? remote : null, paidOut: satellitePaid,
+        chain: 'unichain' as const, address: demoSatellite, balance: satellitePaid ? 0n : remote, paid: satellitePaid ? remote : null,
+        state: satellitePaid ? 'paid' as const : closed ? 'released' as const : 'open' as const, callbackFunds: callbackFunds('unichain'),
       }] : []),
     ],
     demo: true,
   };
   const traces = [...history];
-  if (now >= openAt && record.claimByContacts === null) traces.push(trace('claim', 'lasna', openAt - 3, 'base'));
+  if (!closed && now >= openAt && record.claimByContacts === null) traces.push(trace('claim', 'lasna', openAt - 3, 'base'));
   if (homePaid) {
     traces.push(trace('payout', 'lasna', finalizeAt - 3, 'base'));
     if (plan.vaults.length > 1) {
@@ -131,7 +153,8 @@ function snapshot(id: string, record: DemoRecord, realTime: number) {
       traces.push(now >= satelliteAt ? crossChain : { ...crossChain, callback: undefined });
     }
   }
-  return { plan, traces: traces.reverse(), now, next: now < openAt ? openAt : now < finalizeAt ? finalizeAt : plan.vaults.length > 1 && !satellitePaid ? satelliteAt : null };
+  const next = closed ? null : now < openAt ? openAt : now < finalizeAt ? finalizeAt : plan.vaults.length > 1 && !satellitePaid ? satelliteAt : null;
+  return { plan, traces: traces.reverse(), now, next };
 }
 
 export function readDemo(id: string, now = unixNow()) {
@@ -149,16 +172,34 @@ export function changeDemo(id: string, operation: DemoOperation) {
   if (operation === 'advance') {
     if (next !== null) record.clockOffset += next - now;
   } else if (typeof operation === 'object') {
-    if (plan.status !== 'active') throw new Error('Funding is available while the plan is active.');
-    if (operation.fund === 'base') record.input.funding = String(BigInt(record.input.funding) + operation.amount);
-    else if (plan.vaults.length > 1) record.remote = String(BigInt(record.remote) + operation.amount);
+    if (!actionAvailable(plan, operation, now)) throw new Error('This action is unavailable in the plan’s current state.');
+    const { kind, chain, amount } = operation;
+    if (kind === 'fees') {
+      record.reserves = { ...record.reserves, [chain]: String(BigInt(record.reserves?.[chain] ?? '0') + amount) };
+    } else {
+      const balance = BigInt(chain === 'base' ? record.input.funding : record.remote);
+      if (kind === 'withdraw' && amount > balance) throw new Error('The withdrawal exceeds the vault balance.');
+      if (kind === 'deposit' && availableShares(balance + amount, plan.heirs).some((share) => share === 0n)) {
+        throw new Error('Increase the deposit so every heir receives a share.');
+      }
+      const updated = String(kind === 'withdraw' ? balance - amount : balance + amount);
+      if (chain === 'base') record.input.funding = updated;
+      else record.remote = updated;
+      if (kind === 'withdraw' && plan.status === 'active') {
+        record.lastAlive = now;
+        record.confirmations = [];
+      }
+    }
+  } else if (operation === 'cancelPlan') {
+    if (plan.status !== 'active') throw new Error('Only an active plan can be closed.');
+    record.closedAt = now;
   } else if (operation === 'confirmClaim') {
     const pending = plan.witnesses.find((contact) => !contact.confirmed);
     if (plan.status !== 'active' || !pending) throw new Error('The claim is already open.');
     record.confirmations = [...record.confirmations, pending.address];
     if (record.confirmations.length >= 2) record.claimByContacts = now;
   } else {
-    if (plan.status !== 'active' && plan.status !== 'review') throw new Error('The payout is complete.');
+    if (plan.status !== 'active' && plan.status !== 'review') throw new Error('This plan no longer accepts check-ins.');
     const end = reviewDeadline(plan);
     if (plan.status === 'review' && end !== null && now >= end) throw new Error('The review period has ended.');
     record.history = traces.slice().reverse();

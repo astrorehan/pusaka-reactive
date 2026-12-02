@@ -27,4 +27,4 @@ export const loops = [
   },
 ] as const satisfies ReadonlyArray<{ kind: LoopKind; title: string; description: string; stages: readonly string[] }>;
 
-export const proofOfLifeNote = 'Sending plain ETH emits no log and does not count as proof of life. An outgoing transfer or swap involving a watched token counts, as does the check-in button.';
+export const proofOfLifeNote = 'Sending plain ETH emits no log. Proof of life comes from an outgoing transfer of a watched token, including during a swap, or using the check-in button.';

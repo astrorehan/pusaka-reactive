@@ -9,7 +9,20 @@ npm run build
 npm run lint
 ```
 
-The app starts in demo mode when a Base Sepolia registry address is unavailable. Open `/plan/demo`, simulate an outgoing token transfer, then use **Advance to next event** to see the claim, the Base payout and the Unichain payout. Pick an heir on the plan page to see the payout by chain. The wizard at `/new?demo=1` can create another simulated plan in your browser.
+Open `/demo` for a one-minute replay with links to the recorded transactions on Base Sepolia, Reactive Lasna and Unichain Sepolia. The replay uses a simulated balance. Its explorer links follow a separate testnet plan through proof of life, claim, Base payout and Unichain payout.
+
+Open `/plan/demo` to try the plan controls without a wallet. Simulate a token transfer or advance to the next scheduled event. Pick an heir to see the estimated or received amount by chain. Use `/new?demo=1` to create another demo plan in this browser. The app defaults to demo creation when the registry is unavailable.
+
+| Route | Page |
+| --- | --- |
+| `/` | Product landing page and plan link opener |
+| `/how-it-works` | Setup, lifecycle and network details |
+| `/demo` | Guided replay and recorded testnet transactions |
+| `/new` | Plan wizard. Add `?demo=1` for simulated creation or `?split=custom` or `?split=faraid` to choose a template. |
+| `/plan` | Open a contract address, shared link or downloaded plan file. Connect a wallet to find its latest plan. |
+| `/plan/:id` | Owners, contacts and heirs see the same plan state and have access to the actions their wallet permits. |
+| `/plan/:id/ready` | Registration confirmation with copy, download, share and receipt links |
+| `/heir/:id/:recipient` | The recipient’s split and payment status on each chain |
 
 ## Configuration
 
@@ -24,19 +37,20 @@ The app starts in demo mode when a Base Sepolia registry address is unavailable.
 | `VITE_DEMO` | Set to `1` to force demo mode. |
 | `VITE_LOOP_EVIDENCE_URL` | Optional URL for published transaction triples. Useful for historical loops or retries with ambiguous callback matches. |
 
-Use a browser-injected wallet such as MetaMask or Rabby with test ETH on the chains you fund. The wizard deploys an optional satellite first, then registers and funds the Base plan. The same salt links both deployments. Add satellite funds and separate callback reserves from the plan page. Names entered during live creation appear only in the wizard. Fund the Lasna contract as part of contract deployment.
+Use a browser-injected wallet such as MetaMask or Rabby with test ETH on the chains you fund. The wizard deploys an optional satellite first, then registers and funds the Base plan. The same salt links both deployments. Deposit test ETH and fund the separate callback reserve on each vault from the plan page. Names entered during live creation appear in the wizard and its confirmation. Fund the Lasna contract as part of contract deployment.
 
 For Vercel, set the project root to `app`. The SPA rewrite in `vercel.json` also serves direct plan and heir links.
 
 ## Contract integration
 
-The ABI subset in `src/lib/pusaka/abi.ts` follows the contract sources. Reconcile it with the deployed ABI artifacts before pointing the UI at a deployment. The React screens use `src/lib/pusaka/` for reads, writes and timeline queries.
+The React screens use `src/lib/pusaka/` for contract reads, writes and timeline queries. The ABI subset in `src/lib/pusaka/abi.ts` follows the exported artifacts.
 
 - `PusakaRegistry.createPlan(Config, salt, satellite)` accepts the initial Base ETH deposit. The adapter verifies the resulting address using `PlanRegistered` and the registry’s `plans(planId)` mapping.
-- `PusakaPlan.summary()`, `distribution()` and `witnesses(index)` provide the plan view. `WitnessConfirmed` identifies contacts who have confirmed. `checkIn()` also cancels a claim during review. A contact calls `confirmWitness()`.
+- `PusakaPlan.summary()`, `distribution()` and `witnesses(index)` provide the plan view. `WitnessConfirmed` identifies contacts who have confirmed. `checkIn()` also cancels a claim during review. A contact calls `confirmWitness()`. Once review ends, any connected wallet can select **Finalize payout** to call `finalizePublic()` on Base.
 - `SatelliteFactory.createVault(salt, shares, tokens)` returns the matching Unichain vault through `VaultCreated`. The adapter verifies its plan ID, owner and distribution commitment before linking it. Reactive invokes `SatelliteVault.payout(...)`.
-- Both vaults accept native ETH and expose `fundCallbacks()` for the separate fee reserve. `AssetPaid` supplies per-heir ETH amounts after payout. The UI shows when a transfer was deferred. Test ETH is the funding asset in the app.
+- Both vaults accept native ETH and expose `fundCallbacks()` for the separate fee reserve. Active Unichain withdrawals require a Base authorization and a separate callback on Unichain. Closing the plan releases the home vault immediately and the linked vault after its release callback.
+- `AssetPaid` supplies per-heir ETH amounts after payout. The heir page links to the payout receipt and shows deferred funds. A recipient can withdraw deferred ETH to another address by signing with the receiving wallet.
 - Equal, custom and core-family faraid plans use the matching contract strategies. When siblings receive a share, the app saves the calculator’s result as a fixed split.
-- The timeline scans the most recent 3,600 blocks on each network for destination events and Lasna’s `HeartbeatQueued` and `CallbackQueued` events. It can decode a recorded origin from `react(LogRecord)`. It reports elapsed seconds from block timestamps and leaves unmatched hops open.
+- The timeline scans the most recent 3,600 blocks on each network for destination events and Lasna’s `HeartbeatQueued` and `CallbackQueued` events. It can decode a recorded origin from `react(LogRecord)`. It compares block timestamps and leaves unmatched hops open. The recorded testnet plan includes embedded evidence for all four loops.
 
 The optional timeline evidence file is a JSON array. Each entry has a `plan` address, a `kind` of `heartbeat`, `claim`, `payout` or `satellite`, and three objects called `origin`, `reactive` and `callback`. Each object has a `chain` of `base`, `unichain` or `lasna` and a transaction `hash`. Keep the file on the app origin or serve it with CORS. The adapter checks the receipts and reads their actual block timestamps.

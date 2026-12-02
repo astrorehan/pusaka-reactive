@@ -58,6 +58,7 @@ function WalletButton({ pill }: { pill: boolean }) {
               <CopyButton value={address} label="Copy your wallet address" />
             </div>
             <p className="muted wallet-panel__help">{chain?.name ?? 'Select Base Sepolia or Unichain Sepolia for transactions.'}</p>
+            <Link className="wallet-panel__plan" to="/plan">Find my plan</Link>
             <Button type="button" variant="secondary" block icon={<Unplug />}
               onClick={() => { disconnect.mutate(); setOpen(false); }}>Disconnect</Button>
           </div>
@@ -83,7 +84,8 @@ function PhoneMenu({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () =
         <nav aria-label="Main">
           <ul className="menu-list">
             <li><NavLink to="/how-it-works" className="menu-item">How it works</NavLink></li>
-            <li><NavLink to="/plan" end className="menu-item">Find a plan</NavLink></li>
+            <li><NavLink to="/demo" className="menu-item">Demo</NavLink></li>
+            <li><NavLink to="/plan" className="menu-item">Find a plan</NavLink></li>
             <li><NavLink to="/new" className="menu-item">Create a plan</NavLink></li>
             <li><a href={REPO_URL} target="_blank" rel="noreferrer" className="menu-item">GitHub <ExternalLink aria-hidden className="menu-item__ext" /></a></li>
           </ul>
@@ -105,6 +107,7 @@ export function AppShell() {
   const top = useRef<HTMLDivElement>(null);
   const headerSlot = useRef<HTMLDivElement>(null);
   const home = location.pathname === '/';
+  const workspace = /^\/(?:new|demo|plan|heir)(?:\/|$)/.test(location.pathname);
   usePillFx();
 
   // On the home page, dock the header seamlessly into a floating frosted pill the exact pixel it reaches top: 12px.
@@ -153,7 +156,7 @@ export function AppShell() {
   }, []);
 
   return (
-    <div ref={shellRef} className={`shell${home ? ' shell--home' : ''}`}>
+    <div ref={shellRef} className={`shell${home ? ' shell--home' : workspace ? ' shell--workspace' : ''}`}>
       <a className="skip-link" href="#main">Skip to content</a>
       <div ref={top} className="shell__top">
         <Banner />

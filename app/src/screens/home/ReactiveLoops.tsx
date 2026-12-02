@@ -27,7 +27,7 @@ export function ReactiveLoops() {
           );
         })}
       </ul>
-      <p className="home-loops__note">{proofOfLifeNote} <Link to="/plan/demo">See the loop timeline</Link>.</p>
+      <p className="home-loops__note">{proofOfLifeNote} <Link to="/demo">Follow the loops in the demo</Link>.</p>
     </section>
   );
 }

@@ -15,15 +15,18 @@ interface CopyButtonProps {
   size?: 'sm' | 'md';
   className?: string;
   showText?: boolean;
+  onCopied?(): void;
 }
 
-export function CopyButton({ value, label, size = 'md', className = '', showText = false }: CopyButtonProps) {
+export function CopyButton({ value, label, size = 'md', className = '', showText = false, onCopied }: CopyButtonProps) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   async function copy() {
-    setStatus(await copyText(value) ? 'copied' : 'failed');
+    const copied = await copyText(value);
+    setStatus(copied ? 'copied' : 'failed');
+    if (copied) onCopied?.();
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setStatus('idle'), 1500);
   }

@@ -20,7 +20,7 @@ export function HeirBand({ onOpenLink }: { onOpenLink: () => void }) {
           </Button>
         </div>
         <div className="hb-art water-box" aria-hidden>
-          <div className="hb-link glass-lite"><Link2 /> <span className="mono">…/heir/0x7F…/0xA1…</span></div>
+          <div className="hb-link glass-lite"><Link2 /> <span>Link to your inheritance share</span></div>
           <div className="hb-share glass-lite">
             <span className="hb-share__who"><span className="hb-share__dot" />{HEIRS[0].name}’s share</span>
             <strong className="num">{HEIRS[0].eth} ETH</strong>
@@ -46,7 +46,7 @@ export function ClosingCta() {
             <ButtonLink to="/new" size="lg" className="pill-fx btn--gold-shine">
               Create a plan <span className="home-cta__dot" aria-hidden><ArrowRight /></span>
             </ButtonLink>
-            <ButtonLink to="/plan/demo" variant="secondary" size="lg" className="pill-fx">Try the demo</ButtonLink>
+            <ButtonLink to="/demo" variant="secondary" size="lg" className="pill-fx">Try the demo</ButtonLink>
           </div>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { parseAbi } from 'viem';
 
-// Provisional ABI subset synchronized with the contract sources. Replace with the matching deployment artifacts once published.
+// ABI subset used by the app, synchronized with the Foundry exports in contracts/abi/.
 const shareTypes = [
   'struct ShareHeir { address account; uint256 share; uint8 relation; }',
   'struct Bequest { address recipient; uint256 share; }',
@@ -17,39 +17,56 @@ const commonVault = [
   'function fundCallbacks() payable',
   'function withdraw(address token, uint256 amount)',
   'function deferred(address token, address recipient) view returns (uint256)',
+  'function withdrawDeferred(address token, address to)',
   'event AssetPaid(address indexed token, address indexed recipient, uint256 amount, bool deferred)',
+  'error NotOwner()',
+  'error VaultClosed()',
+  'error NativeTransferFailed()',
+  'error NothingToWithdraw()',
 ] as const;
 
 export const registryAbi = parseAbi([
   ...shareTypes,
   'struct PlanConfig { SharesConfig shares; address[3] witnesses; uint64 inactivityPeriod; uint64 reviewPeriod; address[] tokens; }',
   'function createPlan(PlanConfig config, bytes32 salt, address satellite) payable returns (address plan)',
-  'function latestPlan(address account) view returns (address)',
+  'function latestPlan(address owner) view returns (address)',
   'function plans(bytes32 planId) view returns (address)',
   'function reactiveSender() view returns (address)',
+  'function MIN_INACTIVITY_PERIOD() view returns (uint64)',
+  'function MIN_REVIEW_PERIOD() view returns (uint64)',
   'function previewDistribution(SharesConfig shares) pure returns (Distribution split, uint256[] heirSharesWad, uint8 faraidFlags, bytes32 distributionHash)',
   'event PlanRegistered(address indexed plan, address indexed owner, bytes32 indexed planId, uint64 inactivityPeriod, uint64 reviewPeriod, uint64 deadline, address satellite, bytes32 distributionHash, address[3] baseTokens, address[3] unichainTokens)',
+  'error InvalidPeriods()',
 ]);
 
 export const planAbi = parseAbi([
   ...shareTypes,
   ...commonVault,
   'struct Summary { uint8 status; uint8 claimReason; uint64 revision; uint64 lastHeartbeat; uint64 deadline; uint64 triggeredAt; uint64 reviewEndsAt; uint64 distributedAt; uint8 witnessCount; }',
-  'function summary() view returns (Summary)',
+  'function summary() view returns (Summary result)',
   'function inactivityPeriod() view returns (uint64)',
   'function reviewPeriod() view returns (uint64)',
   'function satellite() view returns (address)',
-  'function witnesses(uint256 index) view returns (address)',
+  'function witnesses(uint256) view returns (address)',
   'function checkIn()',
   'function confirmWitness()',
+  'function cancel()',
+  'function requestSatelliteWithdrawal(address token, uint256 amount)',
   'function triggerByInactivity(address reactive, uint64 revision)',
   'function finalize(address reactive, uint64 revision)',
+  'function triggerPublic()',
+  'function finalizePublic()',
   'event PlanCreated(address indexed owner, bytes32 indexed distributionHash, uint64 deadline)',
   'event Heartbeat(uint64 indexed revision, uint64 at, uint64 deadline, uint256 originChainId, bytes32 originTxHash)',
   'event ClaimOpened(uint64 indexed revision, uint64 triggeredAt, uint64 reviewEndsAt, uint8 reason)',
   'event ClaimCancelled(uint64 indexed revision, uint64 at)',
   'event WitnessConfirmed(address indexed witness, uint64 indexed revision, uint8 count)',
   'event Distributed(uint64 indexed revision, uint64 at, bytes32 distributionHash)',
+  'event SatelliteWithdrawalRequested(uint64 indexed nonce, address indexed token, uint256 amount)',
+  'error WrongStatus()',
+  'error ReviewClosed()',
+  'error NotWitness()',
+  'error AlreadyConfirmed()',
 ]);
 
 export const satelliteFactoryAbi = parseAbi([
@@ -65,12 +82,21 @@ export const satelliteAbi = parseAbi([
   ...commonVault,
   'function status() view returns (uint8)',
   'function payout(address reactive, bytes32 homePlanId, bytes32 homeDistributionHash)',
+  'function withdrawalProcessed(uint64 nonce) view returns (bool)',
   'event SatelliteDistributed(bytes32 indexed planId, bytes32 indexed distributionHash, uint64 at)',
+  'event SatelliteWithdrawal(uint64 indexed nonce, address indexed token, uint256 amount)',
+]);
+
+export const callbackProxyAbi = parseAbi([
+  'function reserves(address recipient) view returns (uint256)',
+  'function debt(address recipient) view returns (uint256)',
 ]);
 
 export const reactiveAbi = parseAbi([
   'struct LogRecord { uint256 chainId; address contractAddress; uint256 topic0; uint256 topic1; uint256 topic2; uint256 topic3; bytes data; uint256 blockNumber; uint256 opCode; uint256 blockHash; uint256 txHash; uint256 logIndex; }',
   'function react(LogRecord log)',
+  'function watchedPlan(address owner) view returns (address)',
+  'function retrySatellite(address plan)',
   'event CallbackQueued(address indexed plan, address indexed recipient, bytes4 indexed selector, uint256 chainId)',
   'event HeartbeatQueued(address indexed plan, uint256 indexed originChainId, bytes32 indexed originTxHash, uint64 observedAt)',
 ]);

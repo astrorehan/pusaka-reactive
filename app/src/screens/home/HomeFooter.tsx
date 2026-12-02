@@ -18,7 +18,7 @@ export function HomeFooter({ scene = false }: { scene?: boolean }) {
             <p className="hfoot__label">Plans</p>
             <Link to="/new">Create a plan</Link>
             <Link to="/plan">Find a plan</Link>
-            <Link to="/plan/demo">Try the demo</Link>
+            <Link to="/demo">Try the demo</Link>
           </div>
           <div className="hfoot__col">
             <p className="hfoot__label">Project</p>

@@ -4,7 +4,8 @@ export type SplitMode = 'equal' | 'custom' | 'faraid';
 export type PlanStatus = 'active' | 'review' | 'distributed' | 'closed' | 'unknown';
 export type Network = 'base' | 'unichain' | 'lasna';
 export type VaultNetwork = Exclude<Network, 'lasna'>;
-export type PlanAction = 'checkIn' | 'confirmClaim' | 'cancelClaim';
+export type VaultAction = { kind: 'deposit' | 'fees' | 'withdraw' | 'recover'; chain: VaultNetwork };
+export type PlanAction = 'checkIn' | 'confirmClaim' | 'cancelPlan' | 'finalizePayout' | VaultAction;
 export type Relation = 'husband' | 'wife' | 'father' | 'mother' | 'son' | 'daughter' | 'brother' | 'sister';
 
 export interface Heir {
@@ -34,8 +35,10 @@ export interface Vault {
   chain: VaultNetwork;
   address: Address;
   balance: bigint | null;
-  paidOut: boolean | null;
+  state: 'open' | 'paid' | 'released' | 'unknown';
+  callbackFunds?: { reserve: bigint; debt: bigint };
   paid: bigint | null;
+  payoutHash?: Hash;
   payments?: Record<string, { amount: bigint; deferred: boolean }>;
 }
 
@@ -48,11 +51,20 @@ export interface Plan {
   waitingPeriod: number;
   reviewPeriod: number;
   lastAlive: number;
+  observedAt?: number;
+  deadline?: number;
   claimOpenedAt: number | null;
+  reviewEndsAt?: number;
+  claimReason?: 'inactivity' | 'contacts';
   status: PlanStatus;
   vaults: Vault[];
   demo: boolean;
   bequestShare?: bigint;
+}
+
+export interface SatelliteWithdrawal {
+  nonce: bigint;
+  hash: Hash;
 }
 
 export type LoopKind = 'heartbeat' | 'claim' | 'payout' | 'satellite';

@@ -7,12 +7,13 @@ interface Props {
   status: PlanStatus;
   secondsLeft: number;
   periodSeconds: number;
+  settled?: boolean;
 }
 
 const R = 100;
 const C = 2 * Math.PI * R;
 
-export function CountdownRing({ status, secondsLeft, periodSeconds }: Props) {
+export function CountdownRing({ status, secondsLeft, periodSeconds, settled }: Props) {
   const running = status === 'active' || status === 'review';
   const fraction = running ? Math.min(1, Math.max(0, secondsLeft / Math.max(1, periodSeconds))) : status === 'distributed' ? 1 : 0;
   const cd = countdown(secondsLeft);
@@ -20,7 +21,7 @@ export function CountdownRing({ status, secondsLeft, periodSeconds }: Props) {
   const tone = status === 'review' ? 'warn' : !running && status !== 'distributed' ? 'off' : 'ok';
   const label = running
     ? secondsLeft > 0 ? `${cd.phrase} left ${next}` : 'Awaiting Reactive'
-    : status === 'distributed' ? 'Home payout complete' : status === 'closed' ? 'Plan closed' : 'Status unavailable';
+    : status === 'distributed' ? settled ? 'Payout complete' : 'Home payout complete' : status === 'closed' ? 'Plan closed' : 'Status unavailable';
 
   return (
     <div className={`ring ring--${tone}`} role="img" aria-label={label}>

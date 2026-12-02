@@ -26,5 +26,7 @@ export function availableShares(amount: bigint, heirs: Pick<Heir, 'share'>[], be
 export const unixNow = () => Math.floor(Date.now() / 1000);
 
 export function reviewDeadline(plan: Plan) {
-  return plan.claimOpenedAt === null ? null : plan.claimOpenedAt + plan.reviewPeriod;
+  return plan.reviewEndsAt ?? (plan.claimOpenedAt === null ? null : plan.claimOpenedAt + plan.reviewPeriod);
 }
+
+export const inactivityDeadline = (plan: Plan) => plan.deadline ?? plan.lastAlive + plan.waitingPeriod;

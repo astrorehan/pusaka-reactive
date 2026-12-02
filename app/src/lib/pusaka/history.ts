@@ -4,6 +4,7 @@ import {
 import { planAbi, reactiveAbi, registryAbi, satelliteAbi } from './abi';
 import { addressFrom, clients, networks, reactiveContract, registry } from './chains';
 import { logRanges } from './logRanges';
+import { recordedLoops, recordedPlan } from './recordedDemo';
 import type { Hop, LoopKind, LoopTrace, Network, Plan } from './types';
 
 const evidenceUrl: string | undefined = import.meta.env.VITE_LOOP_EVIDENCE_URL;
@@ -179,6 +180,10 @@ async function joinTrace(trace: CallbackTrace, requests: Queued[], readHop: Read
 }
 
 export async function readLiveTimeline(plan: Plan, signal: AbortSignal) {
+  const recorded = plan.status === 'distributed' && plan.vaults.every((vault) => vault.state === 'paid')
+    && isAddressEqual(plan.vaults[0].address, recordedPlan);
+  const bundled = recorded ? Object.values(recordedLoops) : [];
+  if (bundled.length && !evidenceUrl) return { traces: bundled.reverse(), incomplete: false };
   const timeCache = new Map<string, Promise<number | null>>();
   const blockTime: BlockTime = (chain, blockHash) => {
     const key = `${chain}:${blockHash}`;
@@ -211,7 +216,7 @@ export async function readLiveTimeline(plan: Plan, signal: AbortSignal) {
   const base = homeResult.status === 'fulfilled' ? homeResult.value : [];
   const remote = satelliteResult.status === 'fulfilled' ? satelliteResult.value : [];
   const reactive = reactiveResult.status === 'fulfilled' ? reactiveResult.value : [];
-  const evidence = evidenceResult.status === 'fulfilled' ? evidenceResult.value : [];
+  const evidence = [...bundled, ...(evidenceResult.status === 'fulfilled' ? evidenceResult.value : [])];
   const traces = new Map<string, LoopTrace>(evidence.map((trace) => [trace.id, trace]));
   const home = [...base, ...evidence].find(({ kind }) => kind === 'payout')?.callback;
   for (const trace of [...base, ...remote]) {

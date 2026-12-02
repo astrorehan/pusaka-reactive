@@ -23,6 +23,11 @@ export const clients = {
   lasna: createPublicClient({ chain: lasna, transport: http(networks.lasna.rpc) }),
 };
 
+export const callbackProxies = {
+  base: '0x476F44b11F5C942c58f4c8E3d0300E5710743585',
+  unichain: '0x775c9B990ADe401060B78D0e98684eEf8d2466C1',
+} as const satisfies Record<'base' | 'unichain', Address>;
+
 export function addressFrom(value: string | undefined): Address | null {
   const clean = value?.trim();
   return clean && isAddress(clean) && clean.toLowerCase() !== zeroAddress ? getAddress(clean) : null;

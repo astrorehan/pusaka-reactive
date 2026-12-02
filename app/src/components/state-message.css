@@ -1,7 +1,7 @@
 /* Full-area states: centred in what is left of the first view under the shell. (StateMessage.tsx) */
 .state-msg {
   min-height: calc(100svh - var(--shell-top, 140px) - var(--space-16));
-  max-width: 440px; margin: 0 auto;
+  width: min(calc(100% - 2 * var(--gutter)), 440px); margin: 0 auto;
   display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
   padding: var(--space-8) 0;
 }

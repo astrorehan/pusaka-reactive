@@ -233,5 +233,11 @@
 .main { flex: 1; width: 100%; }
 .main:focus { outline: none; }
 
+.shell--workspace .shell__top { position: sticky; z-index: 10; top: 0; }
+.shell--workspace .header-slot { border-bottom: 1px solid var(--border); background: var(--bg); }
+.shell--workspace .header { max-width: 1160px; }
+.shell--workspace .header__links a[aria-current='page'] { text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 6px; }
+.wallet-panel__plan { width: fit-content; font-size: var(--text-15); text-underline-offset: 3px; }
+
 /* The flow column: at most 560 px, centred. */
 .column { max-width: calc(var(--column) + 2 * var(--gutter)); margin: 0 auto; padding: var(--space-6) var(--gutter) var(--space-16); }

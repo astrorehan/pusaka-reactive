@@ -4,6 +4,7 @@ import { ButtonLink } from '../../components/Button';
 import { addressUrl, networks, reactiveContract } from '../../lib/pusaka/chains';
 import { loops, proofOfLifeNote } from '../../lib/pusaka/loops';
 import { HomeFooter } from './HomeFooter';
+import { HeroFlower } from './HeroFlower';
 import './how-it-works.css';
 
 const ICONS = { heartbeat: Activity, claim: Clock3, payout: Send, satellite: GitBranch };
@@ -12,15 +13,18 @@ export function HowItWorksScreen() {
   useEffect(() => { document.title = 'How it works · Pusaka'; }, []);
   return (
     <div className="hiw">
-      <article className="hiw__col">
-        <header className="hiw__intro enter">
+      <header className="hiw__hero enter">
+        <div className="hiw__intro">
           <h1>How Pusaka works</h1>
           <p className="hiw__lead">
             Choose who inherits and how much they receive. Split equally, set custom shares, or use the Islamic faraid template.
             Name three trusted contacts, set your waiting and review periods, and fund the plan on Base Sepolia.
             You can link a vault on Unichain Sepolia too.
           </p>
-        </header>
+        </div>
+        <HeroFlower />
+      </header>
+      <article className="hiw__col">
         <section className="hiw-section" aria-labelledby="hiw-lifecycle">
           <h2 id="hiw-lifecycle" className="sr-only">From wallet activity to inheritance</h2>
           <ol className="timeline">
@@ -33,7 +37,7 @@ export function HowItWorksScreen() {
                     <h3>{title}</h3>
                     <p>{description}</p>
                     {kind === 'heartbeat' && <p>{proofOfLifeNote}</p>}
-                    {kind === 'claim' && <p>Opening a claim starts the review period. Any proof of life while the claim is open cancels it and restarts the waiting time.</p>}
+                    {kind === 'claim' && <p>The owner can check in to stop the claim during review. An eligible token transfer can also stop it when Reactive’s callback arrives before review ends.</p>}
                     {kind === 'satellite' && <p>Heirs receive funds at their specified addresses. They need no gas, wallet connection or claim transaction.</p>}
                   </div>
                 </li>
@@ -56,7 +60,7 @@ export function HowItWorksScreen() {
         <section className="hiw-cta" aria-labelledby="hiw-try">
           <h2 id="hiw-try">See a plan in action</h2>
           <div className="hiw-cta__btns">
-            <ButtonLink to="/plan/demo" icon={<ArrowRight />}>Open the demo plan</ButtonLink>
+            <ButtonLink to="/demo" icon={<ArrowRight />}>Try the one-minute demo</ButtonLink>
             <ButtonLink to="/new" variant="secondary">Create a plan</ButtonLink>
           </div>
         </section>

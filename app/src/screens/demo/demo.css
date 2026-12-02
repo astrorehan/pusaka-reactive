@@ -1,0 +1,74 @@
+.ds {
+  width: min(100%, 1160px);
+  margin-inline: auto;
+  padding: clamp(26px, 5vw, 67px) var(--gutter) var(--space-16);
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ds-intro { max-width: 670px; margin-bottom: var(--space-3); }
+.ds-intro h1 { font-size: clamp(38px, 7vw, 72px); line-height: 1.01; text-wrap: balance; }
+.ds-intro p { color: var(--text-muted); margin-top: var(--space-3); max-width: 53ch; text-wrap: pretty; }
+
+.ds-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ds-steps li {
+  min-height: 61px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+  color: var(--text-muted);
+  font-size: var(--text-15);
+}
+.ds-steps li > span { display: grid; place-items: center; flex: none; width: 32px; aspect-ratio: 1; border-radius: 50%; background: var(--surface-2); }
+.ds-steps li[data-state='current'] { color: var(--text); border-color: var(--gold); background: var(--surface); }
+.ds-steps li[data-state='current'] > span { color: var(--gold); }
+.ds-steps li[data-state='done'] > span { color: var(--accent-text); background: var(--accent-soft); }
+
+.ds-grid { display: grid; gap: var(--space-4); min-width: 0; }
+@media (min-width: 820px) { .ds-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } }
+.ds-scene {
+  --primary: #f0d9a4;
+  --primary-hover: #ffe6b2;
+  --on-primary: #131b2b;
+  --text: #faf7f2;
+  --text-muted: #d0ccc5;
+  --surface-hover: #29313e;
+  min-width: 0;
+  padding: clamp(18px, 3.5vw, 40px);
+  border: 1px solid #3e4149;
+  border-radius: var(--radius-card);
+  color: var(--text);
+  background: #131923 url('/landing/terrace-engraving.webp') center right / cover no-repeat;
+}
+.ds-scene h2 { font-size: clamp(29px, 4.8vw, 48px); line-height: 1.08; }
+.ds-stage-status { color: #9ae4bf; font-size: var(--text-13); margin-bottom: var(--space-2); }
+.ds-stage-status:empty { display: none; }
+.ds-story { color: var(--text-muted); max-width: 39ch; margin-top: var(--space-3); }
+.ds-scene .pn-actions { margin-top: var(--space-5); }
+.ds-plan { display: grid; align-content: center; }
+.ds-plan .pn-card-head { margin: 0; }
+.ds-plan__heirs { display: flex; align-items: center; gap: var(--space-3); }
+.ds-plan__heirs ul { width: min(100%, 210px); list-style: none; margin: 0; padding: 0; }
+.ds-plan__heirs li { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-15); padding-block: 2px; }
+.ds-plan__vaults { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0 0 var(--space-2); }
+.ds-plan__vaults > div { padding: var(--space-2); border-radius: var(--radius-input); background: var(--surface-2); }
+.ds-plan__vaults dt { color: var(--text-muted); font-size: var(--text-13); }
+.ds-plan__vaults dd { font-weight: 600; margin: 0; }
+.ds-links { margin-block-start: var(--space-1); }
+
+@media (max-width: 540px) {
+  .ds-steps li { flex-direction: column; justify-content: center; gap: var(--space-1); padding: 7px 3px; text-align: center; font-size: var(--text-13); }
+  .ds-steps li > span { width: 28px; }
+  .ds-steps li > span > svg { width: 16px; height: 16px; }
+  .ds-scene .btn--primary { width: 100%; }
+}

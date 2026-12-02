@@ -1,0 +1,91 @@
+import { useQuery } from '@tanstack/react-query';
+import { ArrowDownToLine, ArrowUpFromLine, Coins, Layers2, Wallet } from 'lucide-react';
+import { Button } from '../../components/Button';
+import { formatEth } from '../../lib/format';
+import { actionAvailable } from '../../lib/pusaka/actions';
+import { readSatelliteWithdrawal } from '../../lib/pusaka/adapter';
+import { networks } from '../../lib/pusaka/chains';
+import type { Plan, PlanAction, SatelliteWithdrawal, Vault } from '../../lib/pusaka/types';
+import { AddressLabel, TxLink } from './bits';
+
+function vaultCaption(plan: Plan, vault: Vault) {
+  if (vault.state === 'unknown') return 'Vault status unavailable';
+  if (vault.state === 'paid') return 'Payout complete';
+  if (vault.state === 'released') return 'Available for owner withdrawal';
+  if (plan.status === 'distributed') return 'Awaiting Unichain payout';
+  if (plan.status === 'closed') return 'Awaiting release on Unichain';
+  return vault.chain === 'base' ? 'Home vault' : 'Linked vault';
+}
+
+function WithdrawalStatus({ vault, withdrawal }: { vault: Vault; withdrawal: SatelliteWithdrawal }) {
+  const query = useQuery({
+    queryKey: ['satellite-withdrawal', vault.address, withdrawal.nonce.toString()],
+    queryFn: () => readSatelliteWithdrawal(vault.address, withdrawal.nonce),
+    refetchInterval: ({ state }) => state.data?.delivered || vault.state === 'released' || vault.state === 'paid' ? false : 6_000,
+  });
+  const message = query.data?.delivered ? 'Withdrawal delivered on Unichain.' : query.isError ? 'Unichain delivery status unavailable.'
+    : vault.state === 'released' || vault.state === 'paid' ? 'No delivery recorded before the vault closed.' : 'Withdrawal authorized. Awaiting Unichain delivery.';
+  return (
+    <div className="pn-withdrawal">
+      <p className="pn-note" role="status">{message}</p>
+      <div className="pn-actions">
+        <TxLink network="base" hash={withdrawal.hash}>Base authorization</TxLink>
+        {query.data?.hash && <TxLink network="unichain" hash={query.data.hash}>Unichain delivery</TxLink>}
+      </div>
+    </div>
+  );
+}
+
+interface Props {
+  plan: Plan;
+  now: number;
+  canManage: boolean;
+  withdrawal: SatelliteWithdrawal | null;
+  onAction(action: PlanAction): void;
+}
+
+export function VaultList({ plan, now, canManage, withdrawal, onAction }: Props) {
+  return (
+    <section className="pn-card pn-vaults" aria-labelledby="vaults-title">
+      <div className="pn-card-head"><h2 id="vaults-title">Plan vaults</h2><Wallet size={20} aria-hidden /></div>
+      <ul className="pn-rows">
+        {plan.vaults.map((vault) => {
+          const { chain, callbackFunds } = vault;
+          const amount = vault.state === 'paid' ? vault.paid : vault.balance;
+          const canDeposit = canManage && actionAvailable(plan, { chain, kind: 'deposit' }, now);
+          const canWithdraw = canManage && actionAvailable(plan, { chain, kind: 'withdraw' }, now);
+          const canFund = canManage && actionAvailable(plan, { chain, kind: 'fees' }, now);
+          return (
+            <li key={chain} className="pn-vault">
+              <div className="pn-vault__head">
+                <div className="pn-vault__name">
+                  <span className="pn-network-icon" data-chain={chain} aria-hidden>{chain === 'base' ? <span /> : <Layers2 size={16} />}</span>
+                  <div><strong>{networks[chain].label}</strong><p className="pn-note">{vaultCaption(plan, vault)}</p></div>
+                </div>
+                <div className="pn-vault__amount">
+                  <strong className="num">{amount === null ? '—' : formatEth(amount)}</strong>
+                  <p className="pn-note">{amount === null ? 'Amount unavailable' : vault.state === 'paid' ? 'Allocated' : 'Balance'}</p>
+                </div>
+              </div>
+              <div className="pn-vault__links">
+                <AddressLabel address={vault.address} chain={chain} demo={plan.demo} label={'Copy ' + networks[chain].label + ' vault address'} />
+                {vault.payoutHash && <TxLink network={chain} hash={vault.payoutHash}>View payout</TxLink>}
+              </div>
+              {(canDeposit || canWithdraw || canFund) && (
+                <div className="pn-actions pn-vault__buttons">
+                  {canDeposit && <Button type="button" variant="secondary" icon={<ArrowDownToLine />} onClick={() => onAction({ chain, kind: 'deposit' })}>Deposit</Button>}
+                  {canWithdraw && <Button type="button" variant="secondary" icon={<ArrowUpFromLine />} onClick={() => onAction({ chain, kind: 'withdraw' })}>Withdraw</Button>}
+                  {canFund && <Button type="button" variant="ghost" icon={<Coins />} onClick={() => onAction({ chain, kind: 'fees' })}>Fund fees</Button>}
+                </div>
+              )}
+              {canFund && <p className="pn-note pn-vault__reserve">Callback reserve {callbackFunds ? formatEth(callbackFunds.reserve) : 'unavailable'}
+                {callbackFunds && callbackFunds.debt > 0n && <span className="pn-error"> · {formatEth(callbackFunds.debt)} in fees due</span>}
+              </p>}
+              {chain === 'unichain' && withdrawal && <WithdrawalStatus vault={vault} withdrawal={withdrawal} />}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

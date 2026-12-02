@@ -11,6 +11,7 @@ import { ClosingCta, HeirBand } from './ClosingSections';
 import { OpenLinkDialog } from './OpenLinkDialog';
 import { HomeFooter } from './HomeFooter';
 import { ReactiveLoops } from './ReactiveLoops';
+import { CheatSection } from './CheatSection';
 import './home.css';
 import './home-hero.css';
 import './home-landing.css';
@@ -37,7 +38,7 @@ export function HomeScreen() {
             <ButtonLink to="/new" size="lg" className="pill-fx btn--gold-shine">
               Create a plan <span className="home-cta__dot" aria-hidden><ArrowRight /></span>
             </ButtonLink>
-            <ButtonLink to="/plan/demo" variant="secondary" size="lg" className="pill-fx">Try the demo</ButtonLink>
+            <ButtonLink to="/demo" variant="secondary" size="lg" className="pill-fx">Try the demo</ButtonLink>
           </div>
           <section className="home-built home-built--hero" aria-label="Supported networks">
             <ul className="home-built__list">
@@ -61,6 +62,7 @@ export function HomeScreen() {
       <div className="lp-sheet">
         <StepsFrame />
         <ReactiveLoops />
+        <CheatSection />
         <HeirBand onOpenLink={() => setLinkOpen(true)} />
         <ClosingCta />
         <HomeFooter scene />

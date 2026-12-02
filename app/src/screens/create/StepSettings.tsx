@@ -63,7 +63,7 @@ export function StepSettings({ draft, update, vis, demo, onContinue }: Props) {
         <Duration name="review" label="Review period" value={draft.review} unit={draft.reviewUnit} vis={vis}
           setValue={(review) => update((before) => ({ ...before, review }))}
           setUnit={(reviewUnit) => update((before) => ({ ...before, reviewUnit }))} />
-        <p className="cr-small muted">While a claim is under review, a check-in or watched transfer cancels it.</p>
+        <p className="cr-small muted">Check in before review ends to stop a claim. Watched transfers count when their callback arrives during review.</p>
       </section>
 
       <section className="cr-card cr-stack">

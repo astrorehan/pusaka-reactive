@@ -1,15 +1,20 @@
 /* A reading column: prose, so a little wider than the 560 px flow column. */
-.hiw__col { max-width: calc(640px + 2 * var(--gutter)); margin: 0 auto; padding: var(--space-8) var(--gutter) 0; }
+.hiw__col { max-width: calc(680px + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter); }
+.hiw__hero { display: grid; align-items: center; max-width: 1100px; margin-inline: auto; gap: var(--space-3); padding: clamp(30px, 5vw, 63px) var(--gutter) 0; }
+.hiw__hero .hero-flower { width: min(100%, 360px); justify-self: center; }
+@media (min-width: 740px) {
+  .hiw__hero { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--space-10); }
+}
 
 .hiw-eyebrow {
   font-size: var(--text-13); font-weight: 500; color: var(--gold);
   text-transform: uppercase; letter-spacing: 0.1em;
 }
-.hiw__intro h1 { margin-top: var(--space-3); font-size: var(--text-32); letter-spacing: -0.02em; text-wrap: balance; }
-.hiw__lead { margin-top: var(--space-4); font-size: var(--text-20); line-height: 1.45; color: var(--text-muted); text-wrap: pretty; }
-@media (min-width: 768px) { .hiw__intro h1 { font-size: var(--text-40); } .hiw__col { padding-top: var(--space-12); } }
+.hiw__intro h1 { font-size: clamp(38px, 6vw, 64px); line-height: 1.03; letter-spacing: -0.025em; text-wrap: balance; }
+.hiw__lead { margin-top: var(--space-4); font-size: clamp(16px, 2.3vw, 20px); line-height: 1.45; color: var(--text-muted); text-wrap: pretty; }
 
 .hiw-section { margin-top: var(--space-16); }
+.hiw-section:first-child { margin-top: var(--space-8); }
 .hiw-section > h2 { font-size: var(--text-24); }
 @media (min-width: 768px) { .hiw-section > h2 { font-size: var(--text-32); } }
 .hiw-section__lead { margin-top: var(--space-2); color: var(--text-muted); }

@@ -1,8 +1,8 @@
 # Pusaka
 
-**Your inheritance plan, set once and run by Reactive.** Keep using your wallet as usual. If you go quiet for good,
-Reactive opens the claim, waits out a review period you can stop, and pays every heir their share, on every chain
-where you hold assets. No keeper, relayer or company in between, and nobody has to press a button.
+**Your inheritance plan, set once and run by Reactive.** Fund a vault on Base Sepolia and optionally a linked vault on
+Unichain Sepolia. When your waiting period expires, Reactive opens a claim and pays heirs from the funded vaults
+after a review period you can stop. Heirs receive their shares directly.
 
 *Pusaka* is Indonesian for "heirloom".
 
@@ -11,7 +11,7 @@ Forget It track.
 
 | | |
 |---|---|
-| **Web app** | [Run locally](#run-the-app) |
+| **Web app** | [Open the testnet app](https://astrorehan.github.io/pusaka-reactive/) or [run locally](#run-the-app) |
 | **Demo replay** | [One-minute walkthrough](#replay-the-demo) |
 | **Deployed contracts** | [below](#deployed-contracts) |
 | **On-chain loops** | [below](#the-reactive-loops) |
@@ -28,14 +28,15 @@ anything, and the owner is by definition not around when it happens. So the plan
 ## How it works
 
 1. **Write the plan once.** Heirs and how to split: **equal**, **your own shares**, or a **template** (Islamic
-   faraid is the first one). Three trusted contacts, a waiting time and a review period. Optionally, vaults on
-   other chains.
+   faraid is the first one). Choose three trusted contacts, a waiting time and a review period. You can also link
+   a vault on Unichain Sepolia. Fund the vaults you want included in the plan.
 2. **Use your wallet as usual.** Outgoing transfers of allowlisted tokens on either supported chain restart the
    waiting time.
 3. **A claim opens** when the waiting time passes in silence, or sooner when two of your three contacts confirm.
-4. **The review period.** Any sign of life from you cancels the claim.
-5. **Heirs get paid.** When the review ends, the plan pays every heir their share on the home chain, then on every
-   other chain where the plan holds assets.
+4. **The review period.** Check in to cancel the claim. A qualifying token transfer also cancels it when the
+   callback arrives before review ends.
+5. **Heirs get paid.** When the review ends, the Base vault pays every heir their share. Reactive then requests
+   the same split from the linked Unichain vault, if configured.
 
 Steps 2 to 5 are driven by Reactive. Heirs need no gas and no app.
 
@@ -56,7 +57,7 @@ Base Sepolia (home)                     Reactive Lasna                         U
 PusakaRegistry ── PlanRegistered ──▶ PusakaReactive
                                         • per plan: owner, deadline,
 owner's token Transfer(from=owner) ──▶    review end, satellites
-  (allowlisted tokens, any chain)       • react():
+  (allowlisted tokens, Base/Unichain)   • react():
                                           activity  → heartbeat()
 PusakaPlan  ◀── callback ─────────────    cron tick → trigger() / finalize()
   heartbeat / trigger / finalize          Distributed → payout() ──────────────▶ SatelliteVault
@@ -71,8 +72,8 @@ PusakaPlan  ◀── callback ─────────────    cron t
   listens to allowlisted tokens, never to every contract on a chain.
 - **Only outgoing transfers count.** Anyone can send you tokens; that proves nothing.
 - **Plans come from one registry.** The reactive contract only follows plans registered through `PusakaRegistry`.
-- **Two ways in, one way out.** A claim opens by silence or by two of three contacts; any sign of life during the
-  review period closes it.
+- **Two triggers for a claim.** A claim opens after inactivity or after two of the three contacts confirm. The owner
+  can cancel it during review by checking in.
 
 Plain ETH transfers emit no log. Use the app's check-in button for that activity.
 
@@ -195,4 +196,4 @@ To reproduce the loops live, use a fresh plan and have some Base Sepolia WETH re
 
 ## License
 
-MIT
+[MIT](LICENSE)

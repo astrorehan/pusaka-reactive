@@ -67,13 +67,12 @@ type Payments = NonNullable<Vault['payments']>;
 type Settlement = { paid: bigint; payments: Payments; payoutHash: Hash };
 const settledNativePayments = new Map<string, Settlement>();
 
-async function nativePayments(network: VaultNetwork, address: Address, homePayoutAt: bigint): Promise<Settlement | null> {
+async function nativePayments(network: VaultNetwork, address: Address, homePayoutAt: bigint, knownHash?: Hash): Promise<Settlement | null> {
   const key = `${network}:${address}`;
   let settled = settledNativePayments.get(key);
   const client = clients[network];
   if (!settled) {
-    const tip = await client.getBlockNumber();
-    const hash = await findPayoutHash(network, address, tip, homePayoutAt);
+    const hash = knownHash ?? await findPayoutHash(network, address, homePayoutAt);
     if (!hash) return null;
     const receipt = await client.getTransactionReceipt({ hash });
     const paidLogs = parseEventLogs({ abi: planAbi, eventName: 'AssetPaid', logs: receipt.logs });
@@ -97,9 +96,8 @@ async function nativePayments(network: VaultNetwork, address: Address, homePayou
   return { ...settled, payments: Object.fromEntries(entries) };
 }
 
-async function findPayoutHash(network: VaultNetwork, address: Address, tip: bigint, homePayoutAt: bigint) {
-  const recorded = network === 'base' ? recordedLoops.payout.callback : recordedLoops.satellite.callback;
-  if (isAddressEqual(address, recordedPlan) && homePayoutAt === BigInt(recordedLoops.payout.callback.timestamp)) return recorded.hash;
+async function findPayoutHash(network: VaultNetwork, address: Address, homePayoutAt: bigint) {
+  const tip = await clients[network].getBlockNumber();
   async function search(pages: ReturnType<typeof logRanges>) {
     const logs = network === 'base'
       ? (await Promise.all(pages.map((page) => clients.base.getContractEvents({
@@ -187,11 +185,13 @@ export async function readLivePlan(address: Address): Promise<Plan> {
   const homeState = status === 'distributed' ? 'paid' : status === 'closed' ? 'released' : status === 'unknown' ? 'unknown' : 'open';
   const witnessRevision = status === 'distributed' ? summary.revision - 2n
     : status === 'review' || status === 'closed' ? summary.revision - 1n : summary.revision;
+  const knownPayouts = isAddressEqual(address, recordedPlan) && summary.distributedAt === BigInt(recordedLoops.payout.callback.timestamp)
+    ? recordedLoops : null;
   const [witnesses, balance, settled, remote, fees] = await Promise.all([
     readWitnesses(address, [first, second, third], witnessRevision, summary.witnessCount, blockNumber),
     base.getBalance({ address, blockNumber }).catch(() => null),
-    homeState === 'paid' ? nativePayments('base', address, summary.distributedAt).catch(() => null) : null,
-    satellite === zeroAddress ? null : readSatellite(satellite, summary.distributedAt),
+    homeState === 'paid' ? nativePayments('base', address, summary.distributedAt, knownPayouts?.payout.callback.hash).catch(() => null) : null,
+    satellite === zeroAddress ? null : readSatellite(satellite, summary.distributedAt, knownPayouts?.satellite.callback.hash),
     callbackFunds('base', address, blockNumber).catch(() => undefined),
   ]);
   if (!distribution.heirs.length || distribution.heirs.length !== distribution.weights.length) {
@@ -219,14 +219,14 @@ export async function readLivePlan(address: Address): Promise<Plan> {
   };
 }
 
-async function readSatellite(address: Address, homePayoutAt: bigint): Promise<Vault> {
+async function readSatellite(address: Address, homePayoutAt: bigint, knownPayoutHash?: Hash): Promise<Vault> {
   const client = clients.unichain;
   const [balance, status, fees] = await Promise.all([
     client.getBalance({ address }).catch(() => null),
     client.readContract({ address, abi: satelliteAbi, functionName: 'status' }).catch(() => null),
     callbackFunds('unichain', address).catch(() => undefined),
   ]);
-  const settled = status === 1 ? await nativePayments('unichain', address, homePayoutAt).catch(() => null) : null;
+  const settled = status === 1 ? await nativePayments('unichain', address, homePayoutAt, knownPayoutHash).catch(() => null) : null;
   const state = status === 0 ? 'open' : status === 1 ? 'paid' : status === 2 ? 'released' : 'unknown';
   return { chain: 'unichain', address, balance, state, paid: null, callbackFunds: fees, ...settled };
 }
@@ -270,6 +270,8 @@ async function walletFor(network: VaultNetwork, account: Address) {
 }
 
 export async function submitSatellite(input: PlanInput, account: Address, salt: Hash) {
+  // Validate the Base registration before the owner pays to create a satellite.
+  await simulatePlanRegistration(input, account, salt, null);
   const { request } = await clients.unichain.simulateContract({
     address: requiredFactory(),
     abi: satelliteFactoryAbi,
@@ -281,11 +283,10 @@ export async function submitSatellite(input: PlanInput, account: Address, salt: 
   return wallet.writeContract({ ...request, chain: networks.unichain.chain });
 }
 
-export async function submitPlan(input: PlanInput, account: Address, salt: Hash, vault: Address | null) {
+function simulatePlanRegistration(input: PlanInput, account: Address, salt: Hash, vault: Address | null) {
   const [first, second, third] = input.witnesses;
   if (!first || !second || !third || input.witnesses.length !== 3) throw new Error('Choose exactly three trusted contacts.');
-  if (vault) await assertSatellite(vault, account, salt, input);
-  const { request } = await clients.base.simulateContract({
+  return clients.base.simulateContract({
     address: requiredRegistry(),
     abi: registryAbi,
     functionName: 'createPlan',
@@ -299,6 +300,11 @@ export async function submitPlan(input: PlanInput, account: Address, salt: Hash,
     account,
     value: input.funding,
   });
+}
+
+export async function submitPlan(input: PlanInput, account: Address, salt: Hash, vault: Address | null) {
+  if (vault) await assertSatellite(vault, account, salt, input);
+  const { request } = await simulatePlanRegistration(input, account, salt, vault);
   const wallet = await walletFor('base', account);
   return wallet.writeContract({ ...request, chain: networks.base.chain });
 }
@@ -439,6 +445,8 @@ export async function readSatelliteWithdrawal(address: Address, nonce: bigint) {
 }
 
 const contractMessages: Record<string, string> = {
+  ActivePlanExists: 'This wallet already has a plan in progress. Open My plan to manage it.',
+  DustShare: 'Each heir must receive at least 0.01% of the full estate. Adjust the split or bequest.',
   NotOwner: 'Connect the plan owner’s wallet for this action.',
   WrongStatus: 'The plan state changed. Refresh the plan before trying again.',
   ReviewClosed: 'The review period has ended.',

@@ -62,6 +62,7 @@ export function AppShell() {
   const shellRef = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const headerSlot = useRef<HTMLDivElement>(null);
+  const main = useRef<HTMLElement>(null);
   const home = location.pathname === '/';
   usePillFx();
 
@@ -115,7 +116,11 @@ export function AppShell() {
 
   return (
     <div ref={shellRef} className={`shell${home ? ' shell--home' : ''}`}>
-      <a className="skip-link" href="#main">Skip to content</a>
+      <a className="skip-link" href="#main" onClick={(event) => {
+        event.preventDefault();
+        main.current?.focus({ preventScroll: true });
+        main.current?.scrollIntoView();
+      }}>Skip to content</a>
       <div ref={top} className="shell__top">
         <div ref={headerSlot} className="header-slot">
           <header className="header">
@@ -143,7 +148,7 @@ export function AppShell() {
           </header>
         </div>
       </div>
-      <main id="main" className="main" tabIndex={-1}>
+      <main id="main" ref={main} className="main" tabIndex={-1}>
         <Outlet />
       </main>
       {/* A new page starts at the top; Back and Forward return to where the reader was. */}

@@ -33,7 +33,8 @@ jobs:
           VITE_REGISTRY_ADDRESS: '0x8B0e9d11f4E6a80820a76AC87587645c291182Ba'
           VITE_SATELLITE_FACTORY_ADDRESS: '0x91f31B8Dca5233f0d1f141688F605945fFc8869D'
           VITE_REACTIVE_ADDRESS: '0xe5A3d103C18a63619186cbfc0a94CB8A7f0dC49D'
-      - name: Add fallback for app routes
+          VITE_HASH_ROUTING: '1'
+      - name: Serve previously shared paths
         run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v5
         with:

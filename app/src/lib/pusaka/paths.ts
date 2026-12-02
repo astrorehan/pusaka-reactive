@@ -1,7 +1,6 @@
+import { BASE } from '../asset';
 import { addressFrom } from './chains';
 import type { Address } from 'viem';
-
-const BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 export function isDemoId(id: string) {
   return id === 'demo' || /^demo-[a-f0-9-]{36}$/.test(id);
@@ -20,7 +19,8 @@ export function activityPath(id?: string) {
 }
 
 export function absolutePlanLink(path: string) {
-  return new URL(`${BASE_PATH}${path}`, window.location.origin).href;
+  const relative = import.meta.env.VITE_HASH_ROUTING === '1' ? `#${path}` : path.slice(1);
+  return new URL(BASE + relative, window.location.origin).href;
 }
 
 export function heirPath(id: string, heir: Address) {
@@ -34,13 +34,14 @@ export function readPlanLink(input: string): string | null {
   try {
     const url = new URL(clean, window.location.origin);
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
-    let pathname = url.pathname.replace(/\/$/, '');
-    if (BASE_PATH && (pathname === BASE_PATH || pathname.startsWith(`${BASE_PATH}/`))) pathname = pathname.slice(BASE_PATH.length);
-    const [, route, id, heir, extra] = pathname.split('/');
+    const pathname = url.hash.startsWith('#/') ? url.hash.slice(1).split(/[?#]/, 1)[0] : url.pathname;
+    const match = /\/(plan\/[^/]+|heir\/[^/]+\/[^/]+)\/?$/.exec(pathname);
+    if (!match) return null;
+    const [route, id, heir] = match[1].split('/');
     const plan = addressFrom(id) ?? (id && isDemoId(id) ? id : null);
-    if (!plan || extra !== undefined) return null;
-    if (route === 'plan' && heir === undefined) return planPath(plan);
-    const heirAddress = route === 'heir' ? addressFrom(heir) : null;
+    if (!plan) return null;
+    if (route === 'plan') return planPath(plan);
+    const heirAddress = addressFrom(heir);
     return heirAddress ? heirPath(plan, heirAddress) : null;
   } catch {
     return null;

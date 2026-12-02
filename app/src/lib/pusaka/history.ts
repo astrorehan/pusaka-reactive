@@ -2,8 +2,9 @@ import {
   decodeFunctionData, isAddressEqual, parseEventLogs, toFunctionSelector, toHex, zeroHash, type Address, type Hash,
 } from 'viem';
 import { planAbi, reactiveAbi, registryAbi, satelliteAbi } from './abi';
-import { addressFrom, clients, networks, reactiveContract, registry } from './chains';
+import { addressFrom, callbackProxies, clients, networks, reactiveContract, registry } from './chains';
 import { logRanges } from './logRanges';
+import { inactivityDeadline, reviewDeadline } from './math';
 import { recordedLoops, recordedPlan } from './recordedDemo';
 import type { Hop, LoopKind, LoopTrace, Network, Plan } from './types';
 
@@ -15,6 +16,9 @@ const selectors = {
   satellite: toFunctionSelector('payout(address,bytes32,bytes32)'),
 } as const;
 const kinds = Object.keys(selectors) as LoopKind[];
+const originNetworks: Record<LoopKind, readonly Network[]> = {
+  heartbeat: ['base', 'unichain'], claim: ['lasna'], payout: ['lasna'], satellite: ['base'],
+};
 const networkFromId = (id: bigint) => (Object.keys(networks) as Network[]).find((key) => networks[key].chain.id === Number(id));
 const traceId = (kind: LoopKind, hash: Hash) => `${kind}:${hash.toLowerCase()}`;
 
@@ -31,7 +35,8 @@ type ReadHop = (hop: EvidenceHop) => Promise<TimedHop>;
 type CallbackTrace = LoopTrace & { callback: TimedHop; after?: number };
 type Queued = { kind: LoopKind; reactive: TimedHop; origin?: EvidenceHop; used?: boolean };
 
-async function baseCallbacks(address: Address, blockTime: BlockTime, readHop: ReadHop) {
+async function baseCallbacks(plan: Plan, blockTime: BlockTime, readHop: ReadHop) {
+  const address = plan.vaults[0].address;
   const client = clients.base;
   const tip = await client.getBlockNumber();
   const logs = (await Promise.all(logRanges('base', tip).map((page) =>
@@ -41,8 +46,12 @@ async function baseCallbacks(address: Address, blockTime: BlockTime, readHop: Re
   let lastDeadline: number | undefined;
   const requests = logs.map(async (event): Promise<CallbackTrace | null> => {
     if (event.eventName === 'Heartbeat' || event.eventName === 'PlanCreated') lastDeadline = Number(event.args.deadline);
-    const after = event.eventName === 'ClaimOpened' ? lastDeadline : event.eventName === 'Distributed' ? lastReviewEnd : undefined;
-    if (event.eventName === 'ClaimOpened') lastReviewEnd = Number(event.args.reviewEndsAt);
+    let after: number | undefined;
+    if (event.eventName === 'ClaimOpened') {
+      after = Number(event.args.triggeredAt) === plan.claimOpenedAt ? inactivityDeadline(plan) : lastDeadline;
+      lastReviewEnd = Number(event.args.reviewEndsAt);
+    }
+    if (event.eventName === 'Distributed') after = reviewDeadline(plan) ?? lastReviewEnd;
     const kind = callbackKind(event);
     if (!kind) return null;
     const hash = event.transactionHash;
@@ -67,6 +76,29 @@ async function satelliteCallbacks(address: Address, blockTime: BlockTime) {
     kind: 'satellite',
     callback: { chain: 'unichain', hash: event.transactionHash, timestamp: await blockTime('unichain', event.blockHash) },
   })));
+}
+
+async function readRequestOrigin(hash: Hash, kind: LoopKind): Promise<EvidenceHop | undefined> {
+  const client = clients.lasna;
+  const receipt = await client.getTransactionReceipt({ hash }).catch(() => null);
+  // Omni dispatches react() through the system contract and attaches the source log reference to its receipt.
+  const { refChainId, refTx } = (receipt ?? {}) as { refChainId?: unknown; refTx?: unknown };
+  if (typeof refChainId === 'string' && /^0x[\da-f]+$/i.test(refChainId)) {
+    const chain = networkFromId(BigInt(refChainId));
+    const origin = evidenceHop({ chain, hash: refTx }, originNetworks[kind]);
+    if (origin && origin.hash !== zeroHash) return origin;
+  }
+
+  const transaction = await client.getTransaction({ hash }).catch(() => null);
+  if (!transaction) return;
+  try {
+    const decoded = decodeFunctionData({ abi: reactiveAbi, data: transaction.input });
+    if (decoded.functionName === 'react') {
+      const [log] = decoded.args;
+      const chain = networkFromId(log.chainId);
+      if (chain && originNetworks[kind].includes(chain) && log.txHash !== 0n) return { chain, hash: toHex(log.txHash, { size: 32 }) };
+    }
+  } catch { /* A manual retry can have no source log. */ }
 }
 
 async function reactiveRequests(plan: Plan, blockTime: BlockTime) {
@@ -94,19 +126,11 @@ async function reactiveRequests(plan: Plan, blockTime: BlockTime) {
   });
   return Promise.all(requests.map(async ({ event, kind }): Promise<Queued> => {
     const hash = event.transactionHash;
-    let origin = heartbeatOrigins.get(hash);
-    if (!origin) {
-      const transaction = await client.getTransaction({ hash }).catch(() => null);
-      try {
-        const decoded = transaction && decodeFunctionData({ abi: reactiveAbi, data: transaction.input });
-        if (decoded && decoded.functionName === 'react') {
-          const [log] = decoded.args;
-          const chain = networkFromId(log.chainId);
-          if (chain && log.txHash !== 0n) origin = { chain, hash: toHex(log.txHash, { size: 32 }) };
-        }
-      } catch { /* Some request transactions can be retried by other entry points. */ }
-    }
-    return { kind, origin, reactive: { chain: 'lasna', hash, timestamp: await blockTime('lasna', event.blockHash) } };
+    const [origin, timestamp] = await Promise.all([
+      (kind === 'heartbeat' ? heartbeatOrigins.get(hash) : undefined) ?? readRequestOrigin(hash, kind),
+      blockTime('lasna', event.blockHash),
+    ]);
+    return { kind, origin, reactive: { chain: 'lasna', hash, timestamp } };
   }));
 }
 
@@ -114,7 +138,7 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? value as Record<string, unknown> : {};
 }
 
-function evidenceHop(value: unknown, chains: Network[]): EvidenceHop | null {
+function evidenceHop(value: unknown, chains: readonly Network[]): EvidenceHop | null {
   const { chain, hash } = record(value);
   if (!chains.some((allowed) => allowed === chain) || typeof hash !== 'string' || !/^0x[\da-f]{64}$/i.test(hash)) return null;
   return { chain: chain as Network, hash: hash.toLowerCase() as Hash };
@@ -133,7 +157,7 @@ async function evidenceTraces(plan: Plan, readHop: ReadHop, signal: AbortSignal)
     const planAddress = addressFrom(typeof entry.plan === 'string' ? entry.plan : undefined);
     const kind = kinds.find((candidate) => candidate === entry.kind);
     if (!planAddress || !isAddressEqual(base, planAddress) || !kind || (kind === 'satellite' && !satellite)) return [];
-    const origin = evidenceHop(entry.origin, kind === 'heartbeat' ? ['base', 'unichain'] : kind === 'satellite' ? ['base'] : ['lasna']);
+    const origin = evidenceHop(entry.origin, originNetworks[kind]);
     const reactive = evidenceHop(entry.reactive, ['lasna']);
     const callback = evidenceHop(entry.callback, kind === 'satellite' ? ['unichain'] : ['base']);
     return origin && reactive && callback ? [{ kind, origin, reactive, callback }] : [];
@@ -173,6 +197,11 @@ async function joinTrace(trace: CallbackTrace, requests: Queued[], readHop: Read
     return reactive.timestamp >= trace.after && reactive.timestamp <= end + 1;
   });
   if (candidates.length !== 1) return trace;
+  if (!trace.origin) {
+    // Public claim and payout calls emit the same events without a Reactive callback.
+    const receipt = await clients.base.getTransactionReceipt({ hash: trace.callback.hash }).catch(() => null);
+    if (!receipt?.to || !isAddressEqual(receipt.to, callbackProxies.base)) return trace;
+  }
   const [request] = candidates;
   request.used = true;
   const origin = trace.origin ?? (request.origin && await readHop(request.origin).catch(() => ({ ...request.origin!, timestamp: null })));
@@ -207,7 +236,7 @@ export async function readLiveTimeline(plan: Plan, signal: AbortSignal) {
   };
   const satellite = plan.vaults.find(({ chain }) => chain === 'unichain');
   const results = await Promise.allSettled([
-    baseCallbacks(plan.vaults[0].address, blockTime, readHop),
+    baseCallbacks(plan, blockTime, readHop),
     satellite ? satelliteCallbacks(satellite.address, blockTime) : [],
     reactiveRequests(plan, blockTime),
     evidenceTraces(plan, readHop, signal),

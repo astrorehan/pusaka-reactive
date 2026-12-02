@@ -43,6 +43,7 @@ Open `/plan/demo` to try the plan controls without a wallet. Simulate a token tr
 Use a browser-injected wallet such as MetaMask or Rabby with test ETH on the chains you fund. The wizard deploys an optional satellite first, then registers and funds the Base plan. The same salt links both deployments. An optional bequest reserves up to one third of each funded vault before the heirs split the rest. Deposit test ETH and fund the separate callback reserve on each vault from the plan page. Names entered during live creation appear in the wizard and its confirmation. Fund the Lasna contract as part of contract deployment.
 
 For Vercel, set the project root to `app`. The SPA rewrite in `vercel.json` also serves direct plan and heir links.
+The public GitHub Pages build uses `#/` URLs so shared links load directly on the static host. [Open Pusaka](https://astrorehan.github.io/pusaka-reactive/)
 
 ## Contract integration
 
@@ -50,10 +51,10 @@ The React screens use `src/lib/pusaka/` for contract reads, writes and timeline 
 
 - `PusakaRegistry.createPlan(Config, salt, satellite)` accepts the initial Base ETH deposit. The adapter verifies the resulting address using `PlanRegistered` and the registry’s `plans(planId)` mapping.
 - `PusakaPlan.summary()`, `distribution()` and `witnesses(index)` provide the plan view. `WitnessConfirmed` identifies contacts who have confirmed. `checkIn()` also cancels a claim during review. A contact calls `confirmWitness()`. Once review ends, any connected wallet can select **Finalize payout** to call `finalizePublic()` on Base.
-- `SatelliteFactory.createVault(salt, shares, tokens)` returns the matching Unichain vault through `VaultCreated`. The adapter verifies its plan ID, owner and distribution commitment before linking it. Reactive invokes `SatelliteVault.payout(...)`.
+- `SatelliteFactory.createVault(salt, shares, tokens)` returns the matching Unichain vault through `VaultCreated`. The wizard simulates the Base registration before requesting a new vault transaction. The adapter verifies the vault’s plan ID, owner and distribution commitment before linking it. Reactive invokes `SatelliteVault.payout(...)`.
 - Both vaults accept native ETH and expose `fundCallbacks()` for the separate fee reserve. Active Unichain withdrawals require a Base authorization and a separate callback on Unichain. Closing the plan releases the home vault immediately and the linked vault after its release callback.
 - `AssetPaid` supplies per-heir ETH amounts after payout. The heir page links to the payout receipt and shows deferred funds. A recipient can withdraw deferred ETH to another address by signing with the receiving wallet.
 - Equal, custom and core-family faraid plans use the matching contract strategies. When siblings receive a share, the app saves the calculator’s result as a fixed split.
-- The timeline scans the most recent 3,600 blocks on each network for destination events and Lasna’s `HeartbeatQueued` and `CallbackQueued` events. It can decode a recorded origin from `react(LogRecord)`. It compares block timestamps and leaves unmatched hops open. The recorded testnet plan includes embedded evidence for all four loops.
+- The timeline scans the most recent 3,600 blocks on each network for destination events and Lasna’s `HeartbeatQueued` and `CallbackQueued` events. Lasna receipt references supply the source chain and transaction for Omni reactions. The timeline compares block timestamps and leaves unmatched hops open. The recorded testnet plan includes embedded evidence for all four loops.
 
 The optional timeline evidence file is a JSON array. Each entry has a `plan` address, a `kind` of `heartbeat`, `claim`, `payout` or `satellite`, and three objects called `origin`, `reactive` and `callback`. Each object has a `chain` of `base`, `unichain` or `lasna` and a transaction `hash`. Keep the file on the app origin or serve it with CORS. The adapter checks the receipts and reads their actual block timestamps.

@@ -1,8 +1,9 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, createHashRouter, type RouteObject } from 'react-router-dom';
 import { FirstLoad, RouteError } from './components/RouteStates';
+import { BASE } from './lib/asset';
 import { NotFoundScreen } from './screens/NotFoundScreen';
 
-export const router = createBrowserRouter([
+const routes: RouteObject[] = [
   {
     lazy: async () => ({ Component: (await import('./screens/workspace/WorkspacePlanLayout')).WorkspacePlanLayout }),
     HydrateFallback: FirstLoad,
@@ -29,4 +30,20 @@ export const router = createBrowserRouter([
       { path: '*', Component: NotFoundScreen },
     ],
   },
-], { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' });
+];
+
+function createAppRouter() {
+  if (import.meta.env.VITE_HASH_ROUTING !== '1') {
+    return createBrowserRouter(routes, { basename: BASE.replace(/\/$/, '') || '/' });
+  }
+
+  // GitHub Pages serves the app's 404 fallback for links shared before hash routing.
+  const { pathname, search, hash } = window.location;
+  if (pathname.startsWith(BASE) && pathname.length > BASE.length) {
+    const route = pathname.slice(BASE.length);
+    window.history.replaceState(window.history.state, '', `${BASE}#/${route}${search}${hash}`);
+  }
+  return createHashRouter(routes);
+}
+
+export const router = createAppRouter();

@@ -154,11 +154,15 @@ export function heirErrors(draft: Draft, resolved: Resolved, owner?: Address) {
   const errors: Record<string, string> = {};
   if (!resolved.heirs.length) errors.family = resolved.faraid && !resolved.faraid.ok ? resolved.faraid.message : 'Add at least one heir.';
   if (resolved.customSum !== undefined && resolved.customSum !== 10_000n) errors.total = 'Custom shares must add up to 100%.';
+  const bequest = bequestShare(draft.bequest);
+  const heirPool = WAD - (bequest ?? 0n);
   const addresses = addressErrors('heir', resolved.heirs.map(({ address }) => address), owner);
   resolved.heirs.forEach((heir, index) => {
     if (addresses[`heir.${index}`]) errors[`${heir.id}.address`] = addresses[`heir.${index}`];
     if (heir.share <= 0n || (resolved.customSum !== undefined && heir.share > 10_000n)) {
       errors[`${heir.id}.percent`] = 'Enter 0.01 to 100 with up to two decimal places.';
+    } else if (resolved.customSum === resolved.total && heirPool * heir.share / resolved.total < WAD / 10_000n) {
+      errors[`${heir.id}.percent`] = 'Each heir must receive at least 0.01% of the full estate.';
     }
   });
   if (draft.bequest) {
@@ -168,7 +172,7 @@ export function heirErrors(draft: Draft, resolved: Resolved, owner?: Address) {
     else if (recipient && resolved.heirs.some((heir) => addressFrom(heir.address) === recipient)) {
       errors['bequest.address'] = 'Choose a bequest recipient outside the list of heirs.';
     }
-    if (!bequestShare(draft.bequest)) errors['bequest.percent'] = 'Enter 0.01 to 33.33%, or use one third.';
+    if (!bequest) errors['bequest.percent'] = 'Enter 0.01 to 33.33%, or use one third.';
   }
   return errors;
 }

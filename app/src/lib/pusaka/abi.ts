@@ -36,6 +36,8 @@ export const registryAbi = parseAbi([
   'function MIN_REVIEW_PERIOD() view returns (uint64)',
   'function previewDistribution(SharesConfig shares) pure returns (Distribution split, uint256[] heirSharesWad, uint8 faraidFlags, bytes32 distributionHash)',
   'event PlanRegistered(address indexed plan, address indexed owner, bytes32 indexed planId, uint64 inactivityPeriod, uint64 reviewPeriod, uint64 deadline, address satellite, bytes32 distributionHash, address[3] baseTokens, address[3] unichainTokens)',
+  'error ActivePlanExists()',
+  'error DustShare(address recipient)',
   'error InvalidPeriods()',
 ]);
 

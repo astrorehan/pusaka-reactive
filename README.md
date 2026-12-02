@@ -11,8 +11,8 @@ Forget It track.
 
 | | |
 |---|---|
+| **Demo replay** | [Open the judge replay](https://astrorehan.github.io/pusaka-reactive/#/demo) · [Read-only recorded plan](https://astrorehan.github.io/pusaka-reactive/#/plan/0xBC931643090Aa895F718DA18637C36180619CEA8) |
 | **Web app** | [Open the testnet app](https://astrorehan.github.io/pusaka-reactive/) or [run locally](#run-the-app) |
-| **Demo replay** | [One-minute walkthrough](#replay-the-demo) |
 | **Deployed contracts** | [below](#deployed-contracts) |
 | **On-chain loops** | [below](#the-reactive-loops) |
 
@@ -165,8 +165,9 @@ npm run dev
 
 ### Replay the demo
 
-Open `/demo` for the one-minute replay and links to the recorded transactions. Open
-`/plan/0xBC931643090Aa895F718DA18637C36180619CEA8` with the testnet configuration to inspect the completed plan.
+Open the [judge replay](https://astrorehan.github.io/pusaka-reactive/#/demo) to see simulated balances and the
+one-minute flow. Open the [read-only recorded plan](https://astrorehan.github.io/pusaka-reactive/#/plan/0xBC931643090Aa895F718DA18637C36180619CEA8)
+to inspect its real receipts. For local setup, use [Run the app](#run-the-app).
 
 To reproduce the loops live, use a fresh plan and have some Base Sepolia WETH ready for the proof transfer.
 

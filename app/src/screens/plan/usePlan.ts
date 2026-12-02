@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { addressFrom, demoDefault } from '../../lib/pusaka/chains';
 import { PlanNotFound, readLivePlan } from '../../lib/pusaka/adapter';
 import { readDemo } from '../../lib/pusaka/demo';
@@ -9,8 +9,10 @@ import { isDemoId } from '../../lib/pusaka/paths';
 import type { Plan } from '../../lib/pusaka/types';
 
 type LoadIssue = 'invalid' | 'missing' | 'demo-missing' | 'demo-only' | 'network' | 'offline';
+const timelineKey = (id: string) => ['loop-timeline', id] as const;
 
 export function usePlan(id: string) {
+  const queryClient = useQueryClient();
   const demo = isDemoId(id);
   const address = demo ? null : addressFrom(id);
   const [now, setNow] = useState(unixNow);
@@ -45,14 +47,17 @@ export function usePlan(id: string) {
       if (demo) {
         setNow(unixNow());
         setRevision((revision) => revision + 1);
-      } else void query.refetch();
+      } else {
+        void query.refetch();
+        void queryClient.invalidateQueries({ queryKey: timelineKey(query.data?.id ?? id) });
+      }
     },
   };
 }
 
 export function useTimeline(plan: Plan) {
   return useQuery({
-    queryKey: ['loop-timeline', plan.id, plan.status],
+    queryKey: [...timelineKey(plan.id), plan.status],
     queryFn: ({ signal }) => readLiveTimeline(plan, signal),
     enabled: !plan.demo,
     refetchInterval: 30_000,

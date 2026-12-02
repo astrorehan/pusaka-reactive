@@ -1,25 +1,17 @@
-import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Link2 } from 'lucide-react';
 import { useConnection } from 'wagmi';
 import { ButtonLink } from '../../components/Button';
-import { readLatestPlan } from '../../lib/pusaka/adapter';
 import { demoDefault } from '../../lib/pusaka/chains';
 import { planPath } from '../../lib/pusaka/paths';
 import { PlanLinkForm } from '../home/OpenLinkDialog';
+import { useLatestPlan } from '../workspace/currentPlan';
 import './plan.css';
 
 export function PlanLookup() {
   const navigate = useNavigate();
   const { address } = useConnection();
-  const latest = useQuery({
-    queryKey: ['latest-plan', address],
-    queryFn: () => readLatestPlan(address!),
-    enabled: !!address && !demoDefault,
-    retry: 1,
-  });
-  useEffect(() => { document.title = 'Find a plan · Pusaka'; }, []);
+  const latest = useLatestPlan();
   return (
     <div className="pn pn-lookup enter">
       <header>

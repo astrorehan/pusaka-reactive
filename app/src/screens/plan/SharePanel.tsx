@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { CalendarPlus, Share2 } from 'lucide-react';
+import type { Address } from 'viem';
 import { Button } from '../../components/Button';
 import { CopyButton } from '../../components/CopyButton';
 import { QrCode } from '../../components/QrCode';
@@ -16,32 +17,33 @@ interface Props {
   plan: Plan;
   now: number;
   owner?: boolean;
-  selectedHeir?: string;
+  selectedRecipient?: Address;
   onShare?(): void;
 }
 
-export function SharePanel({ open, onClose, plan, now, owner, selectedHeir, onShare }: Props) {
+export function SharePanel({ open, onClose, plan, now, owner, selectedRecipient, onShare }: Props) {
   const id = useId();
-  const [selected, setSelected] = useState(selectedHeir ?? '');
+  const [selected, setSelected] = useState<string>(selectedRecipient ?? '');
   const [notice, setNotice] = useState('');
-  const heir = plan.heirs.find(({ address }) => address === selected);
-  const url = absolutePlanLink(heir ? heirPath(plan.id, heir.address) : planPath(plan.id));
+  const recipient = plan.heirs.find(({ address }) => address === selected)?.address
+    ?? (plan.bequest?.recipient === selected ? plan.bequest?.recipient : undefined);
+  const url = absolutePlanLink(recipient ? heirPath(plan.id, recipient) : planPath(plan.id));
   const deadline = plan.status === 'active' ? inactivityDeadline(plan) : plan.status === 'review' ? reviewDeadline(plan) : null;
 
   function reminder() {
     if (deadline === null || deadline <= now) return;
-    const title = owner && !heir ? 'Check in on your Pusaka plan' : 'Check the Pusaka plan status';
-    const description = owner && !heir
+    const title = owner && !recipient ? 'Check in on your Pusaka plan' : 'Check the Pusaka plan status';
+    const description = owner && !recipient
       ? 'Open the plan and check in before the deadline to start a new waiting period.'
       : 'Open the plan to see the latest status and estimated payout.';
-    const lead = owner && !heir ? Math.min(86_400, Math.floor((deadline - now) / 5)) : 0;
+    const lead = owner && !recipient ? Math.min(86_400, Math.floor((deadline - now) / 5)) : 0;
     downloadFile('pusaka-reminder.ics', buildIcs({ title, description, url, at: (deadline - lead) * 1000 }), 'text/calendar;charset=utf-8');
     setNotice('Calendar reminder downloaded.');
   }
 
   async function share() {
     try {
-      await navigator.share({ title: heir ? 'Your Pusaka inheritance share' : 'Pusaka inheritance plan', url });
+      await navigator.share({ title: recipient ? 'Your Pusaka payout' : 'Pusaka inheritance plan', url });
       onShare?.();
       setNotice('Link shared.');
     } catch (error) {
@@ -52,13 +54,14 @@ export function SharePanel({ open, onClose, plan, now, owner, selectedHeir, onSh
   return (
     <Sheet open={open} onClose={onClose} title="Share plan" size="sm" description={plan.demo && plan.id !== 'demo'
       ? 'This custom demo plan is saved in this browser.'
-      : 'Share the full plan, or send each heir a link to their receiving address and payout status.'}>
+      : 'Share the full plan, or send each recipient a link to their address and payout status.'}>
       <div className="pn-share">
         <label className="pn-input" htmlFor={id}>
           <span>Link to share</span>
           <select id={id} value={selected} onChange={(event) => { setSelected(event.target.value); setNotice(''); }}>
             <option value="">Full plan</option>
             {plan.heirs.map((item, index) => <option key={item.address} value={item.address}>{item.name || 'Heir ' + (index + 1)}</option>)}
+            {plan.bequest && <option value={plan.bequest.recipient}>Bequest recipient</option>}
           </select>
         </label>
         <QrCode key={url} value={url} size={156} label="Plan link QR code" />

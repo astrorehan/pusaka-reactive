@@ -68,7 +68,7 @@ function actionCopy(plan: Plan, action: PlanAction, network: VaultNetwork) {
   };
   if (action.kind === 'recover') return {
     title: 'Withdraw deferred ETH',
-    description: 'Sign with the heir’s wallet and choose an address that can receive ETH on ' + name + '.',
+    description: 'Sign with the receiving wallet and choose an address that can receive ETH on ' + name + '.',
     done: 'Deferred ETH withdrawn on ' + name + '.',
   };
   if (network !== action.chain && !plan.demo) return {
@@ -89,27 +89,27 @@ interface Props {
   now: number;
   action: PlanAction;
   resumeOn?: VaultNetwork;
-  heir?: Address;
+  payoutRecipient?: Address;
   onClose(): void;
   onSaved(result: SavedAction): void;
 }
 
-export function ActionSheet({ open, plan, now, action, resumeOn, heir, onClose, onSaved }: Props) {
+export function ActionSheet({ open, plan, now, action, resumeOn, payoutRecipient, onClose, onSaved }: Props) {
   const { address } = useConnection();
   const [network] = useState(() => resumeOn ?? actionNetwork(plan, action));
   const [copy] = useState(() => actionCopy(plan, action, network));
   const [value, setValue] = useState('');
   const [issue, setIssue] = useState<string | null>(null);
-  const tx = useTransaction(plan.demo ? undefined : actionTransactionKey(plan, action, network, heir));
+  const tx = useTransaction(plan.demo ? undefined : actionTransactionKey(plan, action, network, payoutRecipient));
   const form = useId();
   const field = useId();
   const kind = typeof action === 'object' ? action.kind : null;
   const vault = typeof action === 'object' ? plan.vaults.find(({ chain }) => chain === action.chain) : undefined;
   const isOwner = !!address && isAddressEqual(address, plan.owner);
   const contact = !!address && plan.witnesses.some((item) => item.confirmed !== true && isAddressEqual(address, item.address));
-  const isHeir = !!address && !!heir && isAddressEqual(address, heir);
+  const isRecipient = !!address && !!payoutRecipient && isAddressEqual(address, payoutRecipient);
   const eligible = plan.demo || (action === 'finalizePayout' ? !!address
-    : action === 'confirmClaim' ? contact : kind === 'recover' ? isHeir : isOwner);
+    : action === 'confirmClaim' ? contact : kind === 'recover' ? isRecipient : isOwner);
   const available = actionNetwork(plan, action) === network && actionAvailable(plan, action, now);
   const canSubmit = !!tx.hash || (eligible && available);
 
@@ -169,7 +169,7 @@ export function ActionSheet({ open, plan, now, action, resumeOn, heir, onClose, 
         {!plan.demo && !tx.hash && !address && <WalletChoices />}
         {!plan.demo && !tx.hash && address && !eligible && (
           <p className="pn-note">{action === 'confirmClaim' ? 'Connect a trusted contact who has yet to confirm.'
-            : kind === 'recover' ? 'Connect the heir’s wallet to withdraw.' : 'Connect the plan owner’s wallet for this action.'}</p>
+            : kind === 'recover' ? 'Connect the receiving wallet to withdraw.' : 'Connect the plan owner’s wallet for this action.'}</p>
         )}
         {!tx.hash && !available && <p className="pn-note">This action is unavailable in the plan’s current state.</p>}
         {(issue || tx.error) && <p className="pn-error" role="alert">{issue ?? tx.error}</p>}

@@ -5,18 +5,15 @@ interface Props {
   heirs: ResolvedHeir[];
   total: bigint;
   /** per-heir payout in wei, when an amount is known */
-  amounts?: bigint[] | null;
+  amounts?: bigint[];
   /** Custom %: the entered sum in the same units as total, to show what is not assigned yet */
   assigned?: bigint;
-  caption?: string;
-  /** names and percentages as small chips under the bar (the heirs step, where cards carry the rest) */
-  compact?: boolean;
   /** the heir's address under the name (review) */
   showAddress?: boolean;
 }
 
 /** The live stacked share bar. Each heir keeps one colour, and the name always sits next to it. */
-export function ShareBar({ heirs, total, amounts, assigned, caption, compact, showAddress }: Props) {
+export function ShareBar({ heirs, total, amounts, assigned, showAddress }: Props) {
   const sum = assigned ?? total;
   const base = sum > total ? sum : total;
   const free = assigned !== undefined && assigned < total ? total - assigned : 0n;
@@ -24,31 +21,12 @@ export function ShareBar({ heirs, total, amounts, assigned, caption, compact, sh
 
   return (
     <figure className="cr-sharebar">
-      {caption && <figcaption className="cr-sharebar__caption">{caption}</figcaption>}
       <div className="cr-sharebar__bar" aria-hidden>
         {heirs.map((h, i) => h.share > 0n && (
           <span key={h.id} className="cr-sharebar__seg" style={{ width: `${pct(h.share)}%`, background: heirColor(i) }} />
         ))}
-        {free > 0n && <span className="cr-sharebar__seg cr-sharebar__seg--free" style={{ width: `${pct(free)}%` }} />}
+        {free > 0n && <span className="cr-sharebar__seg" style={{ width: `${pct(free)}%` }} />}
       </div>
-      {compact ? (
-        <ul className="cr-chips">
-          {heirs.map((h, i) => (
-            <li key={h.id}>
-              <span className="cr-dot" style={{ background: heirColor(i) }} aria-hidden />
-              <span className="cr-chips__name">{h.name.trim() || h.label}</span>
-              <span className="num muted">{percentOf(h.share, total)}%</span>
-            </li>
-          ))}
-          {free > 0n && (
-            <li>
-              <span className="cr-dot cr-dot--free" aria-hidden />
-              <span className="cr-chips__name muted">Not given yet</span>
-              <span className="num muted">{percentOf(free, total)}%</span>
-            </li>
-          )}
-        </ul>
-      ) : (
       <ul className="cr-legend">
         {heirs.map((h, i) => {
           const amount = amounts?.[i];
@@ -76,14 +54,13 @@ export function ShareBar({ heirs, total, amounts, assigned, caption, compact, sh
           );
         })}
         {free > 0n && (
-          <li className="cr-legend__free">
+          <li>
             <span className="cr-dot cr-dot--free" aria-hidden />
-            <span className="cr-legend__name muted">Not given to anyone yet</span>
+            <span className="cr-legend__name muted">Unassigned</span>
             <span className="cr-legend__value num"><strong>{percentOf(free, total)}%</strong></span>
           </li>
         )}
       </ul>
-      )}
     </figure>
   );
 }

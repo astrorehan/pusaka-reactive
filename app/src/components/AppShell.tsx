@@ -1,22 +1,16 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
-import { ExternalLink, Menu, Moon, Sun, Unplug, Wallet, X } from 'lucide-react';
-import { useConnection, useDisconnect } from 'wagmi';
+import { ExternalLink, Menu, Moon, Sun, X } from 'lucide-react';
 import { Logo } from './Logo';
-import { Button } from './Button';
-import { CopyButton } from './CopyButton';
 import { Popover } from './Popover';
 import { Scrollbar } from './Scrollbar';
 import { useMedia } from './useMedia';
 import { DockNav } from './DockNav';
-import { WalletChoices } from './WalletChoices';
+import { WalletButton } from './WalletButton';
 import { usePillFx } from './pillFx';
 import { REPO_URL } from '../lib/links';
-import { shortAddress } from '../lib/format';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
 import './shell.css';
-
-const NARROW = '(max-width: 479.98px)';
 
 function useThemeState() {
   const [theme, setTheme] = useState<Theme>(getTheme());
@@ -28,43 +22,6 @@ function useThemeState() {
     setTheme(next);
   }
   return { dark, toggle };
-}
-
-function WalletButton({ pill }: { pill: boolean }) {
-  const { address, chain, connector } = useConnection();
-  const disconnect = useDisconnect();
-  const narrow = useMedia(NARROW);
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const id = useId();
-  return (
-    <div className="wallet">
-      <Button ref={trigger} type="button" variant="secondary"
-        className={`wallet-btn${address ? ' wallet-btn--on' : ''}${pill ? ' pill-fx' : ''}`}
-        icon={<Wallet />} aria-expanded={open} aria-controls={id}
-        aria-label={address ? 'Show connected wallet' : 'Connect wallet'} onClick={() => setOpen(!open)}>
-        {address ? <span className="mono">{narrow ? `…${address.slice(-4)}` : shortAddress(address)}</span> : narrow ? 'Connect' : 'Connect wallet'}
-      </Button>
-      <Popover id={id} open={open} onClose={() => setOpen(false)} anchorRef={trigger} align="end" label="Wallet" className="wallet-popover">
-        {address ? (
-          <div className="wallet-panel">
-            <p className="wallet-panel__head">
-              <span className="wallet-panel__dot" aria-hidden />
-              <strong>{connector?.name ?? 'Connected wallet'}</strong>
-            </p>
-            <div className="wallet-panel__addr">
-              <span className="mono" title={address}>{shortAddress(address, 12, 8)}</span>
-              <CopyButton value={address} label="Copy your wallet address" />
-            </div>
-            <p className="muted wallet-panel__help">{chain?.name ?? 'Select Base Sepolia or Unichain Sepolia for transactions.'}</p>
-            <Link className="wallet-panel__plan" to="/plan">Find my plan</Link>
-            <Button type="button" variant="secondary" block icon={<Unplug />}
-              onClick={() => { disconnect.mutate(); setOpen(false); }}>Disconnect</Button>
-          </div>
-        ) : <WalletChoices />}
-      </Popover>
-    </div>
-  );
 }
 
 function PhoneMenu({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
@@ -106,7 +63,6 @@ export function AppShell() {
   const top = useRef<HTMLDivElement>(null);
   const headerSlot = useRef<HTMLDivElement>(null);
   const home = location.pathname === '/';
-  const workspace = /^\/(?:new|demo|plan|heir)(?:\/|$)/.test(location.pathname);
   usePillFx();
 
   // On the home page, dock the header seamlessly into a floating frosted pill the exact pixel it reaches top: 12px.
@@ -151,11 +107,14 @@ export function AppShell() {
     set();
     const ro = new ResizeObserver(set);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      document.documentElement.style.removeProperty('--shell-top');
+    };
   }, []);
 
   return (
-    <div ref={shellRef} className={`shell${home ? ' shell--home' : workspace ? ' shell--workspace' : ''}`}>
+    <div ref={shellRef} className={`shell${home ? ' shell--home' : ''}`}>
       <a className="skip-link" href="#main">Skip to content</a>
       <div ref={top} className="shell__top">
         <div ref={headerSlot} className="header-slot">

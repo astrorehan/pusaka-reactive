@@ -10,7 +10,6 @@ interface Props {
   update(fn: (draft: Draft) => Draft): void;
   vis: Vis;
   demo: boolean;
-  onContinue(): void;
 }
 
 function Duration({ name, label, value, unit, setValue, setUnit, vis }: {
@@ -35,14 +34,34 @@ function Duration({ name, label, value, unit, setValue, setUnit, vis }: {
   );
 }
 
-export function StepSettings({ draft, update, vis, demo, onContinue }: Props) {
+export function StepSettings({ draft, update, vis, demo }: Props) {
   return (
-    <form className="cr-stack" noValidate onSubmit={(event) => { event.preventDefault(); onContinue(); }}>
-      <section className="cr-card cr-stack">
-        <div>
-          <h2 className="cr-card__title">Three trusted contacts</h2>
-          <p className="cr-small muted">Any two can open a claim early. Each contact confirms with their own wallet.</p>
+    <>
+      <section className="pw-card" aria-labelledby="timing-title">
+        <header className="pw-card-heading">
+          <div><h2 id="timing-title" tabIndex={-1}>Plan timing</h2><p>Both periods must be at least 60 seconds.</p></div>
+          <Button type="button" variant="secondary" onClick={() => update(demoTiming)}>Use demo preset</Button>
+        </header>
+        <div className="pw-timing-fields">
+          <div>
+            <Duration name="wait" label="Waiting time" value={draft.wait} unit={draft.waitUnit} vis={vis}
+              setValue={(wait) => update((before) => ({ ...before, wait }))}
+              setUnit={(waitUnit) => update((before) => ({ ...before, waitUnit }))} />
+            <p className="pw-fine">Inactivity for this long opens a claim. Wallet activity can restart the clock.</p>
+          </div>
+          <div>
+            <Duration name="review" label="Review period" value={draft.review} unit={draft.reviewUnit} vis={vis}
+              setValue={(review) => update((before) => ({ ...before, review }))}
+              setUnit={(reviewUnit) => update((before) => ({ ...before, reviewUnit }))} />
+            <p className="pw-fine">Check in before review ends to stop a claim.</p>
+          </div>
         </div>
+        <p className="pw-fine">{proofOfLifeNote}</p>
+      </section>
+      <section className="pw-card" aria-labelledby="contacts-title">
+        <header className="pw-card-heading">
+          <div><h2 id="contacts-title">Three trusted contacts</h2><p>Any two can open a claim early. Each confirms with their own wallet.</p></div>
+        </header>
         {draft.witnesses.map((value, index) => {
           const key = `witness.${index}`;
           return <Field key={key} fkey={key} label={`Contact ${index + 1} EVM address`} value={value} mono placeholder="0x…"
@@ -51,36 +70,21 @@ export function StepSettings({ draft, update, vis, demo, onContinue }: Props) {
         })}
       </section>
 
-      <section className="cr-card cr-stack">
-        <div className="cr-settings-head">
-          <h2 className="cr-card__title">Plan timing</h2>
-          <Button type="button" variant="ghost" onClick={() => update(demoTiming)}>Use demo preset</Button>
-        </div>
-        <Duration name="wait" label="Waiting time" value={draft.wait} unit={draft.waitUnit} vis={vis}
-          setValue={(wait) => update((before) => ({ ...before, wait }))}
-          setUnit={(waitUnit) => update((before) => ({ ...before, waitUnit }))} />
-        <p className="cr-small muted">Inactivity for this long opens a claim. Wallet activity can restart the clock.</p>
-        <Duration name="review" label="Review period" value={draft.review} unit={draft.reviewUnit} vis={vis}
-          setValue={(review) => update((before) => ({ ...before, review }))}
-          setUnit={(reviewUnit) => update((before) => ({ ...before, reviewUnit }))} />
-        <p className="cr-small muted">Check in before review ends to stop a claim. Watched transfers count when their callback arrives during review.</p>
-      </section>
-
-      <section className="cr-card cr-stack">
-        <h2 className="cr-card__title">Where your plan holds funds</h2>
-        <p>Base Sepolia is your home vault.</p>
+      <section className="pw-card" aria-labelledby="setup-vaults-title">
+        <header className="pw-card-heading">
+          <div><h2 id="setup-vaults-title">Vaults</h2><p>Base Sepolia is your home vault.</p></div>
+        </header>
         <Toggle label="Link a Unichain Sepolia vault" checked={draft.useSatellite}
           onChange={(useSatellite) => update((before) => ({ ...before, useSatellite }))} />
         {draft.useSatellite && (
-          <p className={`cr-small ${!demo && !satelliteFactory ? 'cr-field__error' : 'muted'}`}>
+          <p className={!demo && !satelliteFactory ? 'cr-field__error' : 'pw-fine'}
+            {...(!demo && !satelliteFactory ? { tabIndex: -1, 'data-problem': true, role: 'alert' } : {})}>
             {demo ? 'A demo vault will be linked. You can add simulated funds on the plan page.'
               : satelliteFactory ? 'Your wallet will create the matching vault on Unichain Sepolia before it registers the plan on Base Sepolia.'
                 : 'The Unichain vault factory is unavailable in this build.'}
           </p>
         )}
       </section>
-      <p className="cr-small muted">{proofOfLifeNote}</p>
-      <Button type="submit" block size="lg">Continue</Button>
-    </form>
+    </>
   );
 }

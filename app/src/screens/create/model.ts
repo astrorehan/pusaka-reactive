@@ -1,17 +1,21 @@
 import { addressFrom, satelliteFactory } from '../../lib/pusaka/chains';
 import { demoContacts, demoHeirs } from '../../lib/pusaka/demo';
 import { sharePercent } from '../../lib/format';
-import { parseFunding, availableShares } from '../../lib/pusaka/math';
+import { availableShares, bequestAmount, MAX_BEQUEST_SHARE, parseFunding, WAD } from '../../lib/pusaka/math';
 import type { Address } from 'viem';
 import type { PlanInput, Relation, SplitMode } from '../../lib/pusaka/types';
 import { EMPTY_FAMILY, faraid, type Family, type FaraidResult } from './faraid';
 
 export const MAX_HEIRS = 12;
+export const SPLIT_LABELS: Record<SplitMode, string> = {
+  equal: 'Equal shares', custom: 'Custom shares', faraid: 'Faraid',
+};
 export type Step = 1 | 2 | 3;
 export type TimeUnit = 'minutes' | 'hours' | 'days';
 
 type Contact = { name: string; address: string };
 type DraftHeir = Contact & { id: string; percent: string };
+type DraftBequest = { address: string; percent: string };
 
 export interface Draft {
   mode: SplitMode;
@@ -19,6 +23,7 @@ export interface Draft {
   family: Family;
   contacts: Record<string, Contact>;
   witnesses: string[];
+  bequest?: DraftBequest;
   wait: string;
   waitUnit: TimeUnit;
   review: string;
@@ -56,7 +61,7 @@ const UNITS: Record<TimeUnit, number> = { minutes: 60, hours: 3600, days: 86400 
 export function initialDraft(mode: string | null, demo: boolean): Draft {
   return {
     mode: mode === 'custom' || mode === 'faraid' ? mode : 'equal',
-    heirs: [newHeir()],
+    heirs: [{ ...newHeir(), percent: mode === 'custom' ? '100' : '' }],
     family: EMPTY_FAMILY,
     contacts: {},
     witnesses: ['', '', ''],
@@ -94,6 +99,15 @@ export function formatHundredths(value: bigint) {
 export function equalPercents(count: number) {
   const each = 10_000n / BigInt(count);
   return Array.from({ length: count }, (_, i) => formatHundredths(i === count - 1 ? 10_000n - each * BigInt(i) : each));
+}
+
+export function bequestShare(bequest?: DraftBequest): bigint | null {
+  if (!bequest) return null;
+  if (bequest.percent.trim() === '1/3') return MAX_BEQUEST_SHARE;
+  const percent = parseHundredths(bequest.percent);
+  if (percent === null || percent <= 0n) return null;
+  const share = percent * WAD / 10_000n;
+  return share <= MAX_BEQUEST_SHARE ? share : null;
 }
 
 export function resolve(draft: Draft): Resolved {
@@ -136,7 +150,7 @@ function addressErrors(key: string, addresses: string[], owner?: Address) {
   return errors;
 }
 
-export function heirErrors(resolved: Resolved, owner?: Address) {
+export function heirErrors(draft: Draft, resolved: Resolved, owner?: Address) {
   const errors: Record<string, string> = {};
   if (!resolved.heirs.length) errors.family = resolved.faraid && !resolved.faraid.ok ? resolved.faraid.message : 'Add at least one heir.';
   if (resolved.customSum !== undefined && resolved.customSum !== 10_000n) errors.total = 'Custom shares must add up to 100%.';
@@ -147,6 +161,15 @@ export function heirErrors(resolved: Resolved, owner?: Address) {
       errors[`${heir.id}.percent`] = 'Enter 0.01 to 100 with up to two decimal places.';
     }
   });
+  if (draft.bequest) {
+    const address = addressErrors('bequest', [draft.bequest.address], owner)['bequest.0'];
+    const recipient = addressFrom(draft.bequest.address);
+    if (address) errors['bequest.address'] = address;
+    else if (recipient && resolved.heirs.some((heir) => addressFrom(heir.address) === recipient)) {
+      errors['bequest.address'] = 'Choose a bequest recipient outside the list of heirs.';
+    }
+    if (!bequestShare(draft.bequest)) errors['bequest.percent'] = 'Enter 0.01 to 33.33%, or use one third.';
+  }
   return errors;
 }
 
@@ -161,7 +184,9 @@ export function settingsErrors(draft: Draft, demo: boolean, owner?: Address) {
 export function fundingError(draft: Draft, resolved: Resolved) {
   const amount = parseFunding(draft.funding);
   if (!amount) return 'Enter a positive ETH amount with up to 18 decimal places.';
-  if (availableShares(amount, resolved.heirs).some((share) => share === 0n)) return 'Increase the funding so every heir receives a share.';
+  const bequest = bequestShare(draft.bequest);
+  if (bequest && bequestAmount(amount, bequest) === 0n) return 'Increase the funding so the bequest receives a share.';
+  if (availableShares(amount, resolved.heirs, bequest ?? undefined).some((share) => share === 0n)) return 'Increase the funding so every heir receives a share.';
   return undefined;
 }
 
@@ -170,6 +195,7 @@ export function planInput(draft: Draft, resolved: Resolved): PlanInput {
     split: draft.mode,
     heirs: resolved.heirs.map(({ address, share, name, relation }) => ({ address: addressFrom(address)!, share, relation, name: name.trim() || undefined })),
     witnesses: draft.witnesses.map((value) => addressFrom(value)!),
+    bequest: draft.bequest ? { recipient: addressFrom(draft.bequest.address)!, share: bequestShare(draft.bequest)! } : undefined,
     waitingPeriod: periodSeconds(draft.wait, draft.waitUnit)!,
     reviewPeriod: periodSeconds(draft.review, draft.reviewUnit)!,
     useSatellite: draft.useSatellite,

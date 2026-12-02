@@ -1,8 +1,9 @@
 import { ArrowRight } from 'lucide-react';
 import { networks } from '../../lib/pusaka/chains';
 import { loops } from '../../lib/pusaka/loops';
-import type { Hop, LoopTrace } from '../../lib/pusaka/types';
+import type { Hop, LoopTrace, Plan } from '../../lib/pusaka/types';
 import { TxLink } from './bits';
+import { useTimeline } from './usePlan';
 
 const STAGES = ['Origin', 'Reactive', 'Callback'] as const;
 
@@ -47,7 +48,13 @@ export function LoopSequence({ trace, demo = false, showTitle = true }: { trace:
   );
 }
 
-export function LoopTimeline({ traces, demo, loading, incomplete, retry }: {
+export function PlanTimeline({ plan, simulatedTraces }: { plan: Plan; simulatedTraces?: LoopTrace[] }) {
+  const timeline = useTimeline(plan);
+  return <LoopTimeline traces={simulatedTraces ?? timeline.data?.traces ?? []} demo={plan.demo}
+    loading={!plan.demo && timeline.isPending} incomplete={!!timeline.data?.incomplete || timeline.isError} retry={() => { void timeline.refetch(); }} />;
+}
+
+function LoopTimeline({ traces, demo, loading, incomplete, retry }: {
   traces: LoopTrace[];
   demo: boolean;
   loading: boolean;

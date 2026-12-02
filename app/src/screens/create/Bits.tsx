@@ -1,11 +1,9 @@
 // Small pieces used across the create flow.
-import { useState, type ReactNode } from 'react';
-import { ChevronDown, CircleAlert, CircleCheck, Info, Minus, Plus } from 'lucide-react';
-import { Logo } from '../../components/Logo';
+import type { ReactNode } from 'react';
+import { CircleAlert, Info, Minus, Plus } from 'lucide-react';
 
-/** A calm message block. `info` is neutral (also used for "Cancelled in your wallet"), never red. */
-export function Notice({ tone = 'info', title, children, action }: { tone?: 'info' | 'danger' | 'success'; title?: ReactNode; children?: ReactNode; action?: ReactNode }) {
-  const Icon = tone === 'danger' ? CircleAlert : tone === 'success' ? CircleCheck : Info;
+export function Notice({ tone = 'info', title, children, action }: { tone?: 'info' | 'danger'; title?: ReactNode; children?: ReactNode; action?: ReactNode }) {
+  const Icon = tone === 'danger' ? CircleAlert : Info;
   return (
     <div className={`cr-notice cr-notice--${tone}`}>
       <Icon className="cr-notice__icon" aria-hidden />
@@ -14,30 +12,6 @@ export function Notice({ tone = 'info', title, children, action }: { tone?: 'inf
         {children && <div className="cr-notice__text">{children}</div>}
         {action && <div className="cr-notice__action">{action}</div>}
       </div>
-    </div>
-  );
-}
-
-/** Raw error text, folded away. */
-export function Details({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="cr-details">
-      <button type="button" className="cr-details__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-        Details <ChevronDown aria-hidden className={open ? 'cr-rot' : undefined} />
-      </button>
-      {open && <pre className="cr-details__text mono">{text}</pre>}
-    </div>
-  );
-}
-
-/** The waiting state: a 40 px logo that blooms, closes and blooms again, above the status text. */
-export function Waiting({ text, sub }: { text: string; sub?: string }) {
-  return (
-    <div className="cr-waiting" role="status" aria-live="polite">
-      <Logo size={40} bloom="loop" />
-      <p className="cr-waiting__text">{text}</p>
-      {sub && <p className="cr-waiting__sub">{sub}</p>}
     </div>
   );
 }

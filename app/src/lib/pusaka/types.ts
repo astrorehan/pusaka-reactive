@@ -15,6 +15,11 @@ export interface Heir {
   relation?: Relation;
 }
 
+export interface Bequest {
+  recipient: Address;
+  share: bigint;
+}
+
 export interface PlanInput {
   heirs: Heir[];
   split: SplitMode;
@@ -23,6 +28,7 @@ export interface PlanInput {
   reviewPeriod: number;
   useSatellite: boolean;
   funding: bigint;
+  bequest?: Bequest;
   faraid?: { deceasedMale: boolean; siblings: number };
 }
 
@@ -59,7 +65,7 @@ export interface Plan {
   status: PlanStatus;
   vaults: Vault[];
   demo: boolean;
-  bequestShare?: bigint;
+  bequest?: Bequest;
 }
 
 export interface SatelliteWithdrawal {

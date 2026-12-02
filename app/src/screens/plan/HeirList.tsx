@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { CopyButton } from '../../components/CopyButton';
 import { heirColor, sharePercent, shortAddress } from '../../lib/format';
+import { MAX_BEQUEST_SHARE, WAD } from '../../lib/pusaka/math';
 import { absolutePlanLink, heirPath } from '../../lib/pusaka/paths';
 import type { Plan } from '../../lib/pusaka/types';
 import { ShareFlower } from '../home/ShareFlower';
@@ -16,7 +17,16 @@ export function HeirList({ plan }: { plan: Plan }) {
       <div className="pn-heirs__graphic" aria-hidden>
         <ShareFlower heirs={plan.heirs.map(({ share, name }) => ({ share: Number(share), name: name ?? '' }))} size={100} activeIndex={active} bloom />
       </div>
-      {!!plan.bequestShare && <p className="pn-note">Shares apply to the estate remaining after the bequest.</p>}
+      {plan.bequest && (
+        <div className="pn-bequest">
+          <p><strong>Bequest</strong> <span className="num">{plan.bequest.share === MAX_BEQUEST_SHARE ? '⅓' : `${sharePercent(plan.bequest.share, WAD)}%`}</span></p>
+          <p className="pn-note">Paid before the heirs split the rest.</p>
+          <Link to={heirPath(plan.id, plan.bequest.recipient)} className="pn-external mono"
+            title={plan.bequest.recipient} aria-label="Open bequest recipient view">
+            {shortAddress(plan.bequest.recipient)} <ChevronRight size={16} aria-hidden />
+          </Link>
+        </div>
+      )}
       <ul className="pn-rows">
         {plan.heirs.map((heir, index) => {
           const name = heir.name ?? `Heir ${index + 1}`;

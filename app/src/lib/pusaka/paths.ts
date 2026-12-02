@@ -15,6 +15,10 @@ export function readyPath(id: string) {
   return `${planPath(id)}/ready`;
 }
 
+export function activityPath(id?: string) {
+  return id ? `${planPath(id)}/activity` : '/activity';
+}
+
 export function absolutePlanLink(path: string) {
   return new URL(`${BASE_PATH}${path}`, window.location.origin).href;
 }

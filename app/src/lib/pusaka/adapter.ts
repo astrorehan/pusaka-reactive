@@ -8,7 +8,7 @@ import { callbackProxyAbi, planAbi, reactiveAbi, registryAbi, satelliteAbi, sate
 import { actionNetwork } from './actions';
 import { callbackProxies, clients, networks, reactiveContract, registry, satelliteFactory } from './chains';
 import { logRanges } from './logRanges';
-import { availableShares, WAD } from './math';
+import { availableShares, MAX_BEQUEST_SHARE, WAD } from './math';
 import { recordedLoops, recordedPlan } from './recordedDemo';
 import type { Plan, PlanAction, PlanInput, PlanStatus, Relation, Vault, VaultNetwork } from './types';
 import { walletConfig } from './wagmi';
@@ -27,13 +27,17 @@ function requiredFactory() {
   return satelliteFactory;
 }
 
-export const usesFixedFaraidShares = (input: PlanInput) =>
+const usesFixedFaraidShares = (input: PlanInput) =>
   input.split === 'faraid' && input.heirs.some(({ relation }) => relation === 'brother' || relation === 'sister');
 
 export const newPlanSalt = () => toHex(crypto.getRandomValues(new Uint8Array(32)));
 const planId = (owner: Address, salt: Hash) => keccak256(encodeAbiParameters(anchorParameters, [owner, salt]));
 
 function sharesConfig(input: PlanInput) {
+  const bequest = input.bequest ?? { recipient: zeroAddress, share: 0n };
+  if (input.bequest && (bequest.share <= 0n || bequest.share > MAX_BEQUEST_SHARE)) {
+    throw new Error('Set the bequest to a positive share of up to one third.');
+  }
   const strategy = input.split === 'equal' ? 0 : input.split === 'custom' || usesFixedFaraidShares(input) ? 1 : 2;
   const shares = strategy === 1 ? availableShares(WAD, input.heirs) : [];
   return {
@@ -43,7 +47,7 @@ function sharesConfig(input: PlanInput) {
       share: shares[index] ?? 0n,
       relation: relation ? faraidRelations[relation] ?? 0 : 0,
     })),
-    bequest: { recipient: zeroAddress, share: 0n },
+    bequest,
     faraid: { deceasedMale: input.faraid?.deceasedMale ?? true, siblings: input.faraid?.siblings ?? 0, otherRelatives: false, raddToSpouse: false },
   };
 }
@@ -211,7 +215,7 @@ export async function readLivePlan(address: Address): Promise<Plan> {
     status,
     vaults: [{ chain: 'base', address, balance, state: homeState, paid: null, callbackFunds: fees, ...settled }, ...(remote ? [remote] : [])],
     demo: false,
-    bequestShare: distribution.bequest.share,
+    bequest: distribution.bequest.share > 0n ? distribution.bequest : undefined,
   };
 }
 
@@ -385,7 +389,7 @@ export async function submitPlanAction(plan: Plan, action: PlanAction, account: 
   if (!isAddressEqual(plan.owner, account)) throw new Error('Connect the plan owner’s wallet for this action.');
   if (action.kind === 'deposit') {
     const balance = await client.getBalance({ address });
-    if (availableShares(balance + amount, plan.heirs, plan.bequestShare).some((share) => share === 0n)) {
+    if (availableShares(balance + amount, plan.heirs, plan.bequest?.share).some((share) => share === 0n)) {
       throw new Error('Increase the deposit so every heir receives a share.');
     }
     await client.estimateGas({ account, to: address, value: amount });

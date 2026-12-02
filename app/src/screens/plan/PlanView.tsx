@@ -17,11 +17,11 @@ import { ActionSheet, type SavedAction } from './ActionSheet';
 import { ActionResult, AddressLabel, Disclosure } from './bits';
 import { CountdownRing } from './CountdownRing';
 import { HeirList } from './HeirList';
-import { LoopTimeline } from './LoopTimeline';
+import { PlanTimeline } from './LoopTimeline';
 import { statusLabel } from './planLabels';
 import { SharePanel } from './SharePanel';
 import { countdown, formatDateTime } from './time';
-import { useTimeline, type usePlan } from './usePlan';
+import type { usePlan } from './usePlan';
 import { VaultList } from './VaultList';
 
 function Clock({ plan, now, onCheckIn, onFinalize }: { plan: Plan; now: number; onCheckIn?: () => void; onFinalize?: () => void }) {
@@ -119,7 +119,6 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
   const [message, setMessage] = useState<SavedAction | null>(null);
   const [withdrawal, setWithdrawal] = useState(() => storedWithdrawal(plan));
   const [demoIssue, setDemoIssue] = useState<string | null>(null);
-  const timeline = useTimeline(plan);
   const owner = plan.demo || (!!address && isAddressEqual(address, plan.owner));
   const witness = !!address && plan.witnesses.some((contact) => isAddressEqual(address, contact.address) && contact.confirmed !== true);
   const canManage = owner || !address;
@@ -133,10 +132,6 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
     setMessage(null);
     setDialog((previous) => ({ action, resumeOn, open: true, version: (previous?.version ?? 0) + 1 }));
   }
-  function refresh() {
-    view.refresh();
-    if (!plan.demo) void timeline.refetch();
-  }
   function showSaved(result: SavedAction) {
     if (result.withdrawal) {
       setWithdrawal(result.withdrawal);
@@ -145,7 +140,7 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
     }
     setMessage(result);
     closeDialog();
-    refresh();
+    view.refresh();
   }
   function runDemo(operation: 'advance' | 'transfer' | 'reset') {
     setDemoIssue(null);
@@ -154,7 +149,7 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
       if (operation === 'reset') resetExample();
       else changeDemo(plan.id, operation);
     } catch (error) { setDemoIssue(transactionError(error)); }
-    refresh();
+    view.refresh();
   }
 
   return (
@@ -207,8 +202,7 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
           {canConfirm && <Button type="button" variant="secondary" onClick={() => openAction('confirmClaim')}>{plan.demo ? 'Simulate contact confirmation' : 'Confirm as a contact'}</Button>}
         </section>
       </div>
-      <LoopTimeline traces={view.simulated?.traces ?? timeline.data?.traces ?? []} demo={plan.demo}
-        loading={!plan.demo && timeline.isPending} incomplete={!!timeline.data?.incomplete || timeline.isError} retry={() => { void timeline.refetch(); }} />
+      <PlanTimeline plan={plan} simulatedTraces={view.simulated?.traces} />
       <footer className="pn-footer">
         <div><p className="pn-note">Plan owner</p><AddressLabel address={plan.owner} chain="base" demo={plan.demo} label="Copy owner address" /></div>
         {canManage && plan.status === 'active' && <Button type="button" variant="ghost" className="pn-close-plan" onClick={() => openAction('cancelPlan')}>Close plan</Button>}

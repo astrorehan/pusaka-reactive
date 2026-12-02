@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { Check, Copy } from 'lucide-react';
 import { copyText } from '../lib/clipboard';
+import './qr-code.css';
 
 export interface QrCodeProps {
   value: string;

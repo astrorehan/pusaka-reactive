@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Gift, Link2 } from 'lucide-react';
-import { isAddressEqual } from 'viem';
+import { isAddressEqual, type Address } from 'viem';
 import { Button, ButtonLink } from '../../components/Button';
 import { CopyButton } from '../../components/CopyButton';
 import { StateMessage } from '../../components/StateMessage';
 import { formatEth, heirColor, sharePercent } from '../../lib/format';
 import { addressFrom, addressUrl, networks } from '../../lib/pusaka/chains';
-import { availableShares } from '../../lib/pusaka/math';
+import { availableShares, bequestAmount, MAX_BEQUEST_SHARE, WAD } from '../../lib/pusaka/math';
 import { planPath } from '../../lib/pusaka/paths';
 import type { Plan, VaultNetwork } from '../../lib/pusaka/types';
 import { pendingAction } from '../../lib/pusaka/useTransaction';
@@ -23,24 +23,31 @@ import './plan.css';
 export function HeirScreen() {
   const { id = '', recipient } = useParams();
   const view = usePlan(id);
-  useEffect(() => { document.title = 'Your inheritance share · Pusaka'; }, []);
   const { plan } = view;
   if (!plan) return <PlanMessage view={view} />;
   const address = addressFrom(recipient);
   const index = address ? plan.heirs.findIndex((heir) => isAddressEqual(heir.address, address)) : -1;
-  if (index < 0) {
+  const bequest = address && plan.bequest && isAddressEqual(address, plan.bequest.recipient) ? plan.bequest : undefined;
+  if (!address || (!bequest && index < 0)) {
     return <StateMessage icon={<Gift />} title="Heir not found" text="This receiving address does not appear in the plan. Check the link you received."
       actions={<ButtonLink to={planPath(plan.id)}>Open the plan</ButtonLink>} />;
   }
-  return <HeirDetail key={plan.id + ':' + index} plan={plan} index={index} now={view.now} refresh={view.refresh} />;
+  return <HeirDetail key={plan.id + ':' + address} plan={plan} recipient={address} index={index} bequest={bequest?.share}
+    now={view.now} refresh={view.refresh} />;
 }
 
-function HeirDetail({ plan, index, now, refresh }: { plan: Plan; index: number; now: number; refresh(): void }) {
+function HeirDetail({ plan, recipient, index, bequest, now, refresh }: {
+  plan: Plan; recipient: Address; index: number; bequest?: bigint; now: number; refresh(): void;
+}) {
   const [recovery, setRecovery] = useState<{ chain: VaultNetwork; open: boolean; revision: number } | null>(null);
   const [message, setMessage] = useState<SavedAction | null>(null);
   const [share, setShare] = useState(false);
   const heir = plan.heirs[index];
-  const percent = sharePercent(heir.share, plan.heirs.reduce((sum, item) => sum + item.share, 0n));
+  const shareLabel = bequest === MAX_BEQUEST_SHARE ? '⅓' : `${bequest !== undefined ? sharePercent(bequest, WAD)
+    : sharePercent(heir.share, plan.heirs.reduce((sum, item) => sum + item.share, 0n))}%`;
+  function estimate(balance: bigint) {
+    return bequest !== undefined ? bequestAmount(balance, bequest) : availableShares(balance, plan.heirs, plan.bequest?.share)[index];
+  }
 
   function onClose() { setRecovery((previous) => previous && { ...previous, open: false }); }
   function onSaved(result: SavedAction) { setMessage(result); onClose(); refresh(); }
@@ -54,18 +61,19 @@ function HeirDetail({ plan, index, now, refresh }: { plan: Plan; index: number; 
       <Link to={planPath(plan.id)} className="pn-back"><ArrowLeft size={16} aria-hidden /> View full plan</Link>
       <section className="pn-card pn-heir-summary" aria-labelledby="heir-title">
         <div className="pn-card-head">
-          <span className="pn-heir-hero-icon"><Logo size={38} petalColors={[heirColor(index)]} bloom="once" /></span>
+          <span className="pn-heir-hero-icon"><Logo size={38} petalColors={bequest !== undefined ? ['var(--gold)'] : [heirColor(index)]} bloom="once" /></span>
           <span className="pn-status" data-status={plan.status}>{statusLabel(plan)}</span>
         </div>
         <div className="pn-heir-summary__main">
-          <h1 id="heir-title">{heir.name ? heir.name + '’s inheritance' : 'Your inheritance'}</h1>
-          <p className="pn-share-value num">{percent}%</p>
-          <p className="pn-note">{plan.bequestShare ? 'Your share of the estate remaining after the bequest.' : 'Your share on each funded chain.'}
+          <h1 id="heir-title">{bequest !== undefined ? 'Your bequest' : heir.name ? heir.name + '’s inheritance' : 'Your inheritance'}</h1>
+          <p className="pn-share-value num">{shareLabel}</p>
+          <p className="pn-note">{bequest !== undefined ? 'Your bequest is allocated before the heirs receive their shares.'
+            : plan.bequest ? 'Your share of the estate remaining after the bequest.' : 'Your share on each funded chain.'}
             {' '}Payouts go directly to your receiving address.</p>
         </div>
         <div className="pn-recipient">
-          <div><span className="pn-note">Receiving address</span><span className="mono">{heir.address}</span></div>
-          <CopyButton size="sm" value={heir.address} label="Copy receiving address" />
+          <div><span className="pn-note">Receiving address</span><span className="mono">{recipient}</span></div>
+          <CopyButton size="sm" value={recipient} label="Copy receiving address" />
         </div>
       </section>
       {plan.demo && <p className="pn-note">Demo mode. Balances and payouts are simulated.</p>}
@@ -74,12 +82,12 @@ function HeirDetail({ plan, index, now, refresh }: { plan: Plan; index: number; 
         <div className="pn-card-head"><h2 id="payout-title">Your payout by chain</h2></div>
         <ul className="pn-rows pn-heir-chains">
           {plan.vaults.map((vault) => {
-            const payment = vault.payments?.[heir.address.toLowerCase()];
+            const payment = vault.payments?.[recipient.toLowerCase()];
             const amount = plan.status === 'closed' || vault.state === 'unknown' ? null : vault.state === 'paid'
-              ? plan.demo && vault.paid !== null ? availableShares(vault.paid, plan.heirs)[index] : vault.payments ? payment?.amount ?? 0n : null
-              : vault.balance === null ? null : availableShares(vault.balance, plan.heirs, plan.bequestShare)[index];
+              ? plan.demo && vault.paid !== null ? estimate(vault.paid) : vault.payments ? payment?.amount ?? 0n : null
+              : vault.balance === null ? null : estimate(vault.balance);
             const timing = payment?.deferred ? 'Automatic transfer deferred' : payoutTiming(plan, vault, now);
-            const hasPending = pendingAction(plan, { kind: 'recover', chain: vault.chain }, vault.chain, heir.address);
+            const hasPending = pendingAction(plan, { kind: 'recover', chain: vault.chain }, vault.chain, recipient);
             return (
               <li key={vault.chain}>
                 <div>
@@ -104,9 +112,9 @@ function HeirDetail({ plan, index, now, refresh }: { plan: Plan; index: number; 
         </ul>
       </section>
       <Button type="button" variant="secondary" icon={<Link2 />} className="pn-fit" onClick={() => setShare(true)}>Share this link</Button>
-      <SharePanel open={share} onClose={() => setShare(false)} plan={plan} now={now} selectedHeir={heir.address} />
+      <SharePanel open={share} onClose={() => setShare(false)} plan={plan} now={now} selectedRecipient={recipient} />
       {recovery && <ActionSheet key={recovery.revision} open={recovery.open} plan={plan} now={now} action={{ kind: 'recover', chain: recovery.chain }}
-        heir={heir.address} onClose={onClose} onSaved={onSaved} />}
+        payoutRecipient={recipient} onClose={onClose} onSaved={onSaved} />}
     </div>
   );
 }

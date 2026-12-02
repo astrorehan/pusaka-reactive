@@ -1,34 +1,33 @@
-import { CircleAlert, ClipboardPaste, Plus, Trash2 } from 'lucide-react';
+import { Check, ClipboardPaste, Plus, Scale, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import { Button } from '../../components/Button';
 import type { SplitMode } from '../../lib/pusaka/types';
 import { FARAID_MAX_HEIRS, type Family } from './faraid';
-import { heirColor } from '../../lib/format';
 import { Field } from './Field';
-import { ShareBar } from './ShareBar';
 import { Notice, Stepper, Toggle } from './Bits';
-import { equalPercents, fieldId, formatHundredths, MAX_HEIRS, newHeir, percentOf, resolve, type Draft, type Resolved, type Vis } from './model';
+import { equalPercents, fillExample, formatHundredths, MAX_HEIRS, newHeir, resolve, SPLIT_LABELS, type Draft, type Resolved, type Vis } from './model';
 
 interface Props {
   draft: Draft;
   update(fn: (d: Draft) => Draft): void;
   resolved: Resolved;
   vis: Vis;
-  onContinue(): void;
+  demo: boolean;
 }
 
-const MODES: { id: SplitMode; label: string; about: string }[] = [
-  { id: 'equal', label: 'Equal', about: 'Everyone gets the same share.' },
-  { id: 'custom', label: 'Custom %', about: 'You choose each share, in percent.' },
-  { id: 'faraid', label: 'Faraid template', about: 'Islamic inheritance shares based on your family.' },
-];
+const MODES = [
+  { id: 'equal', about: 'Every heir gets the same share.', icon: Users },
+  { id: 'custom', about: 'Set how much each heir receives.', icon: SlidersHorizontal },
+  { id: 'faraid', about: 'Calculate shares using Islamic inheritance rules.', icon: Scale },
+] as const;
 
 const canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText;
 
-export function StepHeirs({ draft, update, resolved, vis, onContinue }: Props) {
+export function StepHeirs({ draft, update, resolved, vis, demo }: Props) {
   const { mode } = draft;
   const fr = resolved.faraid;
 
   function setMode(m: SplitMode) {
+    if (mode === m) return;
     update((d) => {
       if (m === 'custom') {
         const sum = d.heirs.reduce((s, h) => s + (Number(h.percent) || 0), 0);
@@ -84,35 +83,37 @@ export function StepHeirs({ draft, update, resolved, vis, onContinue }: Props) {
     } catch { /* permission refused: the field still takes a normal paste */ }
   }
 
-  const about = MODES.find((m) => m.id === mode)!.about;
   const totalError = vis.show('total');
   const fam = draft.family;
 
   return (
-    <form className="cr-stack" noValidate onSubmit={(e) => { e.preventDefault(); onContinue(); }}>
-      <div>
-        <div className="cr-tabs" role="radiogroup" aria-label="How to split">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={mode === m.id}
-              aria-label={m.id === 'faraid' ? 'Islamic inheritance (faraid)' : undefined}
-              className="cr-tabs__tab"
-              onClick={() => setMode(m.id)}
-            >
-              {m.label}
+    <>
+      <section className="pw-card" aria-labelledby="split-title">
+        <header className="pw-card-heading">
+          <div><h2 id="split-title" tabIndex={-1}>Who should inherit?</h2><p>Choose how to divide the estate among your heirs.</p></div>
+        </header>
+        <div className="pw-split-options" role="group" aria-label="Share calculation">
+          {MODES.map(({ id, about, icon: Icon }) => (
+            <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>
+              <span className="pw-split-top">
+                <span className="pw-symbol"><Icon size={18} aria-hidden /></span>
+                {mode === id && <Check size={16} aria-hidden />}
+              </span>
+              <strong>{SPLIT_LABELS[id]}</strong>
+              <span className="pw-fine">{about}</span>
             </button>
           ))}
         </div>
-        <p className="cr-tabs__about">{about}</p>
-      </div>
+      </section>
 
       {mode === 'faraid' && (
-        <fieldset className="cr-card cr-family">
-          <legend className="cr-card__title">Who is in your family?</legend>
-          <p className="cr-card__sub">Count the people living today who would inherit from you.</p>
+        <section className="pw-card" aria-labelledby="family-title">
+          <header className="pw-card-heading">
+            <div>
+              <h2 id="family-title">Family members</h2>
+              <p>Count the people living today who would inherit from you.</p>
+            </div>
+          </header>
           <div className="cr-rows">
             <div className="cr-row">
               <span className="cr-row__text"><span className="cr-row__label" id="fam-spouse">Husband or wife</span></span>
@@ -132,14 +133,16 @@ export function StepHeirs({ draft, update, resolved, vis, onContinue }: Props) {
             <Stepper id="fam-brothers" label="Brothers" one="brother" sub="Same mother and father" value={fam.brothers} max={FARAID_MAX_HEIRS} onValue={(n) => setFamily({ brothers: n })} />
             <Stepper id="fam-sisters" label="Sisters" one="sister" sub="Same mother and father" value={fam.sisters} max={FARAID_MAX_HEIRS} onValue={(n) => setFamily({ sisters: n })} />
           </div>
-        </fieldset>
+          <p className="pw-fine">
+            The template covers spouses, parents, children and full siblings. For other relatives, consult a scholar and enter the result under Custom shares.
+          </p>
+        </section>
       )}
 
       {mode === 'faraid' && fr && !fr.ok && fr.kind !== 'empty' && (
-        <div data-problem><Notice
-          tone="danger"
+        <div tabIndex={-1} data-problem role="alert"><Notice tone="danger"
           title={fr.kind === 'too-many' ? 'Too many heirs for one plan' : 'This family is outside what Pusaka can work out'}
-          action={<Button type="button" variant="secondary" onClick={() => setMode('custom')}>Use Custom % instead</Button>}
+          action={<Button type="button" variant="secondary" onClick={() => setMode('custom')}>Use custom shares</Button>}
         >
           {fr.message}
         </Notice></div>
@@ -153,106 +156,83 @@ export function StepHeirs({ draft, update, resolved, vis, onContinue }: Props) {
         </Notice>
       )}
 
-      {mode === 'faraid' && fr && !fr.ok && fr.kind === 'empty' ? (
-        <div className="cr-empty">
-          <p className="cr-empty__title">Add your family above</p>
-          <p className="muted">Each heir's share appears here as you go.</p>
-        </div>
-      ) : resolved.heirs.length > 0 && (
-        <div className="cr-card">
-          <ShareBar
-            caption="Shares"
-            compact
-            heirs={resolved.heirs}
-            total={resolved.total}
-            assigned={mode === 'custom' ? resolved.customSum : undefined}
-          />
-        </div>
+      {resolved.heirs.length > 0 && (
+        <section className="pw-card" aria-labelledby="heir-details-title">
+          <header className="pw-card-heading">
+            <div><h2 id="heir-details-title">Heir details</h2><p>Enter the receiving address for each heir. Names are optional.</p></div>
+            {demo && mode !== 'faraid' && <Button type="button" variant="secondary" onClick={() => update(fillExample)}>Fill with example addresses</Button>}
+          </header>
+          <div className="pw-heir-fields">
+            {resolved.heirs.map((heir) => {
+              const addressKey = `${heir.id}.address`;
+              const shareKey = `${heir.id}.percent`;
+              const percent = draft.heirs.find(({ id }) => id === heir.id)?.percent;
+              const removable = mode !== 'faraid' && draft.heirs.length > 1;
+              return (
+                <fieldset key={heir.id}>
+                  <legend>{heir.label}</legend>
+                  {heir.reason && <p className="pw-fine pw-heir-reason">{heir.reason}</p>}
+                  <div className={`pw-heir-input${mode === 'custom' ? ' pw-heir-input--custom' : ''}${removable ? ' pw-heir-input--removable' : ''}`}>
+                    <Field fkey={`${heir.id}.name`} label="Name" value={heir.name} autoComplete="off" maxLength={50} placeholder="Their name"
+                      onValue={(value) => setHeir(heir.id, 'name', value)} />
+                    <Field fkey={addressKey} label="EVM address" value={heir.address} mono placeholder="0x…"
+                      autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                      onValue={(value) => setHeir(heir.id, 'address', value)} onBlur={() => vis.blur(addressKey)} error={vis.show(addressKey)}
+                      trailing={canPaste && <button type="button" className="pw-icon" onClick={() => void paste(heir.id)} aria-label="Paste address">
+                        <ClipboardPaste aria-hidden />
+                      </button>} />
+                    {mode === 'custom' && <Field fkey={shareKey} label="Share" value={percent ?? ''} suffix="%" inputMode="decimal" placeholder="0"
+                      onValue={(value) => setHeir(heir.id, 'percent', value)} onBlur={() => vis.blur(shareKey)} error={vis.show(shareKey)} />}
+                    {removable && <button type="button" className="pw-icon pw-remove-heir"
+                      onClick={() => removeHeir(heir.id)} aria-label={`Remove ${heir.name.trim() || heir.label}`}>
+                      <Trash2 aria-hidden />
+                    </button>}
+                  </div>
+                </fieldset>
+              );
+            })}
+          </div>
+          {resolved.customSum !== undefined && (
+            totalError ? <div tabIndex={-1} data-problem role="alert"><Notice tone="danger">{totalError}</Notice></div>
+              : <p className="pw-fine num" aria-live="polite">Total share {formatHundredths(resolved.customSum)}% of 100%</p>
+          )}
+          {mode !== 'faraid' && <Button type="button" variant="secondary" className="pw-setup-fit" icon={<Plus />}
+            onClick={addHeir} disabled={draft.heirs.length >= MAX_HEIRS}>Add heir</Button>}
+          {mode !== 'faraid' && draft.heirs.length >= MAX_HEIRS && <p className="pw-fine">A plan can pay up to {MAX_HEIRS} heirs.</p>}
+        </section>
       )}
 
-      {resolved.heirs.map((h, i) => {
-        const percentKey = `${h.id}.percent`;
-        const draftHeir = draft.heirs.find((x) => x.id === h.id);
-        return (
-          <section key={h.id} className="cr-card cr-heir enter" aria-labelledby={`heir-${h.id}`}>
-            <header className="cr-heir__head">
-              <span className="cr-dot cr-dot--lg" style={{ background: heirColor(i) }} aria-hidden />
-              <h3 id={`heir-${h.id}`} className="cr-heir__title">{h.label}</h3>
-              {mode !== 'custom' && <span className="cr-pill num">{percentOf(h.share, resolved.total)}%</span>}
-              {mode === 'custom' && draftHeir && (
-                <Field
-                  className="cr-field--share" fkey={percentKey} quietLabel label={`Share for ${h.name.trim() || h.label}, in percent`}
-                  value={draftHeir.percent} suffix="%" inputMode="decimal" placeholder="0" autoComplete="off"
-                  onValue={(v) => setHeir(h.id, 'percent', v)} onBlur={() => vis.blur(percentKey)} error={vis.show(percentKey)} messageElsewhere
-                />
-              )}
-              {mode !== 'faraid' && draft.heirs.length > 1 && (
-                <button type="button" className="cr-iconbtn cr-heir__remove" onClick={() => removeHeir(h.id)} aria-label={`Remove ${h.name.trim() || h.label}`}>
-                  <Trash2 aria-hidden />
-                </button>
-              )}
-            </header>
-            {h.reason && <p className="cr-heir__reason">{h.reason}</p>}
-            <div className="cr-heir__fields">
-              <Field
-                fkey={`${h.id}.name`} label="Name (optional)" value={h.name} autoComplete="off" placeholder={h.relation ? `Your ${h.label.toLowerCase().replace(/ \d+$/, '')}'s name` : 'Their name'}
-                maxLength={50}
-                onValue={(v) => setHeir(h.id, 'name', v)} onBlur={() => vis.blur(`${h.id}.name`)} error={vis.show(`${h.id}.name`)}
-              />
-              <Field
-                fkey={`${h.id}.address`} label="EVM address" mono value={h.address}
-                placeholder="0x…"
-                autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-                onValue={(v) => setHeir(h.id, 'address', v)} onBlur={() => vis.blur(`${h.id}.address`)}
-                error={vis.show(`${h.id}.address`)}
-                trailing={canPaste && (
-                  <button type="button" className="cr-iconbtn" onClick={() => paste(h.id)} aria-label="Paste address">
-                    <ClipboardPaste aria-hidden />
-                  </button>
-                )}
-              />
-              {mode === 'custom' && vis.show(percentKey) && (
-                <p className="cr-field__error cr-heir__shareerr" id={`${fieldId(percentKey)}-msg`}><CircleAlert aria-hidden />{vis.show(percentKey)}</p>
-              )}
-            </div>
-          </section>
-        );
-      })}
-
-      {mode !== 'faraid' && (
-        <div className="cr-add">
-          <Button type="button" variant="secondary" block icon={<Plus />} onClick={addHeir} disabled={draft.heirs.length >= MAX_HEIRS}>Add heir</Button>
-          {draft.heirs.length >= MAX_HEIRS && <p className="cr-small muted">Pusaka can pay up to {MAX_HEIRS} heirs in one plan.</p>}
-        </div>
+      {vis.show('family') && !(fr && !fr.ok && fr.kind !== 'empty') && (
+        <div tabIndex={-1} data-problem role="alert"><Notice tone="danger">{vis.show('family')}</Notice></div>
       )}
+      <BequestFields draft={draft} update={update} vis={vis} />
+    </>
+  );
+}
 
-      {mode === 'custom' && resolved.customSum !== undefined && (
-        totalError ? (
-          <div role="alert" data-problem><Notice tone="danger">{totalError}</Notice></div>
-        ) : (
-          <p className="cr-total num" aria-live="polite">
-            <span>Total</span>
-            <span>
-              {formatHundredths(resolved.customSum)}% of 100%
-              {resolved.customSum < 10000n && <span className="muted"> · {formatHundredths(10000n - resolved.customSum)}% left</span>}
-              {resolved.customSum > 10000n && <span className="muted"> · {formatHundredths(resolved.customSum - 10000n)}% too much</span>}
-            </span>
-          </p>
-        )
+function BequestFields({ draft, update, vis }: Pick<Props, 'draft' | 'update' | 'vis'>) {
+  function change(patch: Partial<NonNullable<Draft['bequest']>>) {
+    update((before) => before.bequest ? { ...before, bequest: { ...before.bequest, ...patch } } : before);
+  }
+  return (
+    <section className="pw-card" aria-labelledby="bequest-title">
+      <h2 id="bequest-title">Optional bequest</h2>
+      <Toggle label="Add a bequest" checked={!!draft.bequest}
+        sub="Set aside up to one third of each vault before the heirs split the rest."
+        onChange={(enabled) => update((before) => ({ ...before, bequest: enabled ? { address: '', percent: '' } : undefined }))} />
+      {draft.bequest && (
+        <>
+          <div className="pw-bequest-fields">
+            <Field fkey="bequest.address" label="Bequest recipient EVM address" value={draft.bequest.address} mono placeholder="0x…"
+              onValue={(address) => change({ address })} onBlur={() => vis.blur('bequest.address')} error={vis.show('bequest.address')}
+              autoCapitalize="off" autoComplete="off" spellCheck={false} />
+            <Field fkey="bequest.percent" label="Share of estate" value={draft.bequest.percent} inputMode="decimal" placeholder="10"
+              suffix={draft.bequest.percent.trim() === '1/3' ? undefined : '%'} onValue={(percent) => change({ percent })}
+              onBlur={() => vis.blur('bequest.percent')} error={vis.show('bequest.percent')} />
+          </div>
+          <Button type="button" variant="secondary" className="pw-setup-fit" onClick={() => change({ percent: '1/3' })}>Use one third</Button>
+        </>
       )}
-
-      {mode === 'faraid' && (
-        <p className="cr-small muted">
-          Covers a husband or wife, parents, children, and brothers and sisters with the same parents. For grandchildren,
-          grandparents or half-siblings, ask a scholar and use Custom %.
-        </p>
-      )}
-
-      {vis.show('family') && !(fr && !fr.ok && fr.kind !== 'empty') && <div role="alert" data-problem><Notice tone="danger">{vis.show('family')}</Notice></div>}
-
-      <div className="cr-actions">
-        <Button size="lg" block type="submit">Continue</Button>
-      </div>
-    </form>
+    </section>
   );
 }

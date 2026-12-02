@@ -1,8 +1,8 @@
 // Copy a value (an address, a link) with one tap. The icon turns into a check for 1.5 s and
 // "Copied" is read out politely.
 //
-//   <CopyButton value={address} label="Copy donation address" />           44 px, for content
-//   <CopyButton value={address} label="Copy donation address" size="sm" /> 28 px look, 44 px hit area
+//   <CopyButton value={address} label="Copy plan address" />           44 px, for content
+//   <CopyButton value={address} label="Copy plan address" size="sm" /> 28 px look, 44 px hit area
 import { useEffect, useRef, useState } from 'react';
 import { Check, CircleAlert, Copy } from 'lucide-react';
 import { copyText } from '../lib/clipboard';
@@ -10,7 +10,7 @@ import './copy-button.css';
 
 interface CopyButtonProps {
   value: string;
-  /** accessible name, e.g. "Copy donation address" */
+  /** accessible name, e.g. "Copy plan address" */
   label: string;
   size?: 'sm' | 'md';
   className?: string;

@@ -13,16 +13,19 @@ Open `/demo` for a one-minute replay with links to the recorded transactions on 
 
 Open `/plan/demo` to try the plan controls without a wallet. Simulate a token transfer or advance to the next scheduled event. Pick an heir to see the estimated or received amount by chain. Use `/new?demo=1` to create another demo plan in this browser. The app defaults to demo creation when the registry is unavailable.
 
-| Route | Page |
-| --- | --- |
-| `/` | Product landing page and plan link opener |
-| `/how-it-works` | Setup, lifecycle and network details |
-| `/demo` | Guided replay and recorded testnet transactions |
-| `/new` | Plan wizard. Add `?demo=1` for simulated creation or `?split=custom` or `?split=faraid` to choose a template. |
-| `/plan` | Open a contract address, shared link or downloaded plan file. Connect a wallet to find its latest plan. |
-| `/plan/:id` | Owners, contacts and heirs see the same plan state and have access to the actions their wallet permits. |
-| `/plan/:id/ready` | Registration confirmation with copy, download, share and receipt links |
-| `/heir/:id/:recipient` | The recipient’s split and payment status on each chain |
+| Route | Layout | Page |
+| --- | --- | --- |
+| `/` | Marketing | Product landing page and plan link opener |
+| `/how-it-works` | Marketing | Setup, lifecycle and network details |
+| `/my-plan` | Workspace | Latest plan for the connected wallet, with a creation action when there’s no plan |
+| `/new` | Workspace | Heirs, Safety & timing, and Review & fund. Add `?demo=1` for simulated creation or `?split=custom` or `?split=faraid` to choose a template. |
+| `/demo` | Workspace | Guided replay and recorded testnet transactions |
+| `/plan` | Workspace | Open a contract address, shared link or downloaded plan file |
+| `/plan/:id` | Workspace | Plan state, vaults, shares, and the actions available to the connected wallet |
+| `/plan/:id/ready` | Workspace | Registration confirmation with copy, download, share and receipt links |
+| `/activity` | Workspace | Reactive loop timeline for the connected wallet’s latest plan |
+| `/plan/:id/activity` | Workspace | Reactive loop timeline for a specific plan |
+| `/heir/:id/:recipient` | Workspace | An heir or bequest recipient’s share and payment status on each chain |
 
 ## Configuration
 
@@ -37,7 +40,7 @@ Open `/plan/demo` to try the plan controls without a wallet. Simulate a token tr
 | `VITE_DEMO` | Set to `1` to force demo mode. |
 | `VITE_LOOP_EVIDENCE_URL` | Optional URL for published transaction triples. Useful for historical loops or retries with ambiguous callback matches. |
 
-Use a browser-injected wallet such as MetaMask or Rabby with test ETH on the chains you fund. The wizard deploys an optional satellite first, then registers and funds the Base plan. The same salt links both deployments. Deposit test ETH and fund the separate callback reserve on each vault from the plan page. Names entered during live creation appear in the wizard and its confirmation. Fund the Lasna contract as part of contract deployment.
+Use a browser-injected wallet such as MetaMask or Rabby with test ETH on the chains you fund. The wizard deploys an optional satellite first, then registers and funds the Base plan. The same salt links both deployments. An optional bequest reserves up to one third of each funded vault before the heirs split the rest. Deposit test ETH and fund the separate callback reserve on each vault from the plan page. Names entered during live creation appear in the wizard and its confirmation. Fund the Lasna contract as part of contract deployment.
 
 For Vercel, set the project root to `app`. The SPA rewrite in `vercel.json` also serves direct plan and heir links.
 

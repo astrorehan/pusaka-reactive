@@ -1,7 +1,7 @@
 import { parseEther, type Address } from 'viem';
 import { actionAvailable } from './actions';
 import { availableShares, reviewDeadline, unixNow } from './math';
-import type { LoopKind, LoopTrace, Network, Plan, PlanAction, PlanInput, VaultNetwork } from './types';
+import type { Bequest, LoopKind, LoopTrace, Network, Plan, PlanAction, PlanInput, VaultNetwork } from './types';
 
 function demoAddress(index: number): Address {
   return `0x${index.toString(16).padStart(40, '0')}`;
@@ -19,7 +19,11 @@ export const demoPeriods = { waitingPeriod: 120, reviewPeriod: 60 };
 
 interface DemoRecord {
   address: Address;
-  input: Omit<PlanInput, 'funding' | 'heirs'> & { funding: string; heirs: { address: Address; share: string; name?: string }[] };
+  input: Omit<PlanInput, 'funding' | 'heirs' | 'bequest'> & {
+    funding: string;
+    heirs: { address: Address; share: string; name?: string }[];
+    bequest?: Omit<Bequest, 'share'> & { share: string };
+  };
   remote: string;
   lastAlive: number;
   clockOffset: number;
@@ -62,7 +66,12 @@ function trace(kind: LoopKind, origin: Network, at: number, to: 'base' | 'unicha
 function newDemo(input: PlanInput, address: Address, lastAlive: number): DemoRecord {
   return {
     address,
-    input: { ...input, funding: String(input.funding), heirs: input.heirs.map((heir) => ({ ...heir, share: String(heir.share) })) },
+    input: {
+      ...input,
+      funding: String(input.funding),
+      heirs: input.heirs.map((heir) => ({ ...heir, share: String(heir.share) })),
+      bequest: input.bequest && { ...input.bequest, share: String(input.bequest.share) },
+    },
     remote: '0',
     lastAlive,
     clockOffset: 0,
@@ -126,6 +135,7 @@ function snapshot(id: string, record: DemoRecord, realTime: number) {
     id,
     owner: demoOwner,
     heirs: input.heirs.map((heir) => ({ ...heir, share: BigInt(heir.share) })),
+    bequest: input.bequest && { ...input.bequest, share: BigInt(input.bequest.share) },
     witnesses: input.witnesses.map((address) => ({ address, confirmed: record.confirmations.includes(address) })),
     witnessCount: record.confirmations.length,
     waitingPeriod: input.waitingPeriod,
@@ -179,7 +189,7 @@ export function changeDemo(id: string, operation: DemoOperation) {
     } else {
       const balance = BigInt(chain === 'base' ? record.input.funding : record.remote);
       if (kind === 'withdraw' && amount > balance) throw new Error('The withdrawal exceeds the vault balance.');
-      if (kind === 'deposit' && availableShares(balance + amount, plan.heirs).some((share) => share === 0n)) {
+      if (kind === 'deposit' && availableShares(balance + amount, plan.heirs, plan.bequest?.share).some((share) => share === 0n)) {
         throw new Error('Increase the deposit so every heir receives a share.');
       }
       const updated = String(kind === 'withdraw' ? balance - amount : balance + amount);

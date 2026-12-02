@@ -1,21 +1,23 @@
 import {
   BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, UserRejectedRequestError, encodeAbiParameters,
-  isAddressEqual, keccak256, parseEventLogs, toHex, zeroAddress,
+  isAddressEqual, keccak256, parseEventLogs, toEventSelector, toHex, zeroAddress,
   type Address, type Hash, type TransactionReceipt,
 } from 'viem';
 import { getConnection, getWalletClient, switchChain } from 'wagmi/actions';
-import { callbackProxyAbi, planAbi, reactiveAbi, registryAbi, satelliteAbi, satelliteFactoryAbi } from './abi';
+import { feeProviderAbi, planAbi, reactiveAbi, registryAbi, satelliteAbi, satelliteFactoryAbi } from './abi';
 import { actionNetwork } from './actions';
 import { callbackProxies, clients, networks, reactiveContract, registry, satelliteFactory } from './chains';
 import { logRanges } from './logRanges';
 import { availableShares, MAX_BEQUEST_SHARE, WAD } from './math';
 import { recordedLoops, recordedPlan } from './recordedDemo';
-import type { Plan, PlanAction, PlanInput, PlanStatus, Relation, Vault, VaultNetwork } from './types';
+import type { Network, Plan, PlanAction, PlanInput, PlanStatus, ReactiveHealth, Relation, Vault, VaultNetwork } from './types';
 import { walletConfig } from './wagmi';
 
 const statusByIndex: PlanStatus[] = ['unknown', 'active', 'review', 'distributed', 'closed'];
 const faraidRelations: Partial<Record<Relation, number>> = { husband: 0, wife: 1, son: 2, daughter: 3, father: 4, mother: 5 };
 const anchorParameters = [{ type: 'address' }, { type: 'bytes32' }] as const;
+const cron100 = BigInt(toEventSelector('Cron100(uint256)'));
+const cron1000 = BigInt(toEventSelector('Cron1000(uint256)'));
 
 function requiredRegistry() {
   if (!registry) throw new Error('A Base Sepolia registry address is required to load an on-chain plan.');
@@ -57,10 +59,54 @@ export async function readLatestPlan(account: Address) {
   return plan === zeroAddress ? null : plan;
 }
 
-export async function readPlanMonitoring(plan: Plan) {
+async function readReactiveRouter() {
   const router = reactiveContract ?? await clients.base.readContract({ address: requiredRegistry(), abi: registryAbi, functionName: 'reactiveSender' });
-  const watched = await clients.lasna.readContract({ address: router, abi: reactiveAbi, functionName: 'watchedPlan', args: [plan.owner] });
-  return { router, watching: isAddressEqual(watched, plan.vaults[0].address) };
+  return router === zeroAddress ? null : router;
+}
+
+async function readLasnaHealth(plan: Pick<Plan, 'owner' | 'vaults'>) {
+  const router = await readReactiveRouter().catch(() => null);
+  if (!router) return { router, watching: false, registered: null, activeCron: null, cron: null, balance: null, funds: null };
+
+  const lasna = clients.lasna;
+  const contract = { address: router, abi: reactiveAbi } as const;
+  const [watched, activeCron, balance, funds] = await Promise.all([
+    lasna.readContract({ ...contract, functionName: 'watchedPlan', args: [plan.owner] }).catch(() => null),
+    lasna.readContract({ ...contract, functionName: 'activeCron' }).catch(() => null),
+    lasna.getBalance({ address: router }).catch(() => null),
+    lasna.readContract({ ...contract, functionName: '_SERVICE_PROVIDER' })
+      .then((provider) => readFeeFunds('lasna', provider, router)).catch(() => null),
+  ]);
+  const home = plan.vaults.find(({ chain }) => chain === 'base');
+  const registered = watched && home ? isAddressEqual(watched, home.address) : null;
+  const cron: ReactiveHealth['cron'] = activeCron === cron100 ? 'Cron100'
+    : activeCron === cron1000 ? 'Cron1000' : activeCron === 0n ? 'inactive' : null;
+  return { router, watching: registered === true, registered, activeCron, cron, balance, funds };
+}
+
+export async function readPlanMonitoring(plan: Pick<Plan, 'owner' | 'vaults'>): Promise<ReactiveHealth> {
+  const [lasna, entries] = await Promise.all([
+    readLasnaHealth(plan),
+    Promise.all(plan.vaults.map(async ({ chain, address }) => ({
+      chain, funds: await callbackFunds(chain, address).catch(() => null),
+    }))),
+  ]);
+  const callbacks: ReactiveHealth['callbacks'] = {};
+  for (const { chain, funds } of entries) {
+    if (funds) callbacks[chain] = funds;
+  }
+  const { registered, cron, balance, funds } = lasna;
+  const hasDebt = (funds?.debt ?? 0n) > 0n || Object.values(callbacks).some((entry) => entry.debt > 0n);
+  const state = hasDebt ? 'debt'
+    : registered === false || cron === 'inactive' ? 'inactive'
+      : registered === null || cron === null || balance === null || !funds || entries.some((entry) => !entry.funds) ? 'unknown'
+        : balance + funds.reserve === 0n || Object.values(callbacks).some((entry) => entry.reserve === 0n) ? 'underfunded' : 'healthy';
+  const instruction = state === 'underfunded' ? 'Fund the Lasna reserve or the affected destination callback vault.'
+    : state === 'debt' ? 'Clear the outstanding fee debt, then refresh the health check.'
+      : state === 'inactive' ? 'Repair the Reactive subscriptions, then refresh the health check.'
+        : state === 'unknown' ? 'Retry the health check after the RPC responds.'
+          : 'Reactive callbacks are funded and the active cron is registered.';
+  return { ...lasna, state, lastReadAt: Date.now(), callbacks, instruction };
 }
 
 type Payments = NonNullable<Vault['payments']>;
@@ -139,13 +185,17 @@ async function readWitnesses(address: Address, witnesses: Address[], revision: b
 
 export class PlanNotFound extends Error {}
 
-async function callbackFunds(network: VaultNetwork, address: Address, blockNumber?: bigint) {
-  const proxy = { address: callbackProxies[network], abi: callbackProxyAbi, args: [address] } as const;
+async function readFeeFunds(network: Network, provider: Address, recipient: Address, blockNumber?: bigint) {
+  const account = { address: provider, abi: feeProviderAbi, args: [recipient] } as const;
   const [reserve, debt] = await clients[network].multicall({
     allowFailure: false, deployless: true, blockNumber,
-    contracts: [{ ...proxy, functionName: 'reserves' }, { ...proxy, functionName: 'debt' }],
+    contracts: [{ ...account, functionName: 'reserves' }, { ...account, functionName: 'debt' }],
   });
   return { reserve, debt };
+}
+
+function callbackFunds(network: VaultNetwork, address: Address, blockNumber?: bigint) {
+  return readFeeFunds(network, callbackProxies[network], address, blockNumber);
 }
 
 export async function readLivePlan(address: Address): Promise<Plan> {

@@ -1,18 +1,18 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Activity, ArrowLeft, ArrowUpRight, Check, ChevronRight, Clock3, FlaskConical, Hand, Link2, Radio, RotateCcw, Shield, Users } from 'lucide-react';
 import { useConnection } from 'wagmi';
-import { isAddressEqual, type Hash } from 'viem';
+import { formatEther, isAddressEqual, type Hash } from 'viem';
 import { Button } from '../../components/Button';
 import { ChainPill } from '../../components/ChainMark';
 import { actionAvailable } from '../../lib/pusaka/actions';
 import { readPlanMonitoring, transactionError } from '../../lib/pusaka/adapter';
-import { addressUrl } from '../../lib/pusaka/chains';
+import { addressUrl, networks } from '../../lib/pusaka/chains';
 import { changeDemo, resetExample } from '../../lib/pusaka/demo';
 import { proofOfLifeNote } from '../../lib/pusaka/loops';
 import { inactivityDeadline, reviewDeadline } from '../../lib/pusaka/math';
-import type { Plan, PlanAction, SatelliteWithdrawal, VaultNetwork } from '../../lib/pusaka/types';
+import type { Plan, PlanAction, ReactiveHealth, ReactiveHealthState, SatelliteWithdrawal, VaultNetwork } from '../../lib/pusaka/types';
 import { pendingAction } from '../../lib/pusaka/useTransaction';
 import { ActionSheet, type SavedAction } from './ActionSheet';
 import { ActionResult, AddressLabel, Disclosure } from './bits';
@@ -22,20 +22,76 @@ import { PlanTimeline } from './LoopTimeline';
 import { statusLabel } from './planLabels';
 import { SettlementOverview } from './SettlementOverview';
 import { SharePanel } from './SharePanel';
-import { countdown, formatDateTime } from './time';
+import { countdown, formatClock, formatDateTime } from './time';
 import type { usePlan } from './usePlan';
 import { VaultList } from './VaultList';
 
-function Clock({ plan, now, onCheckIn, onFinalize }: { plan: Plan; now: number; onCheckIn?: () => void; onFinalize?: () => void }) {
+const healthLabels: Record<ReactiveHealthState, string> = {
+  healthy: 'Healthy',
+  underfunded: 'Underfunded',
+  debt: 'Fees due',
+  inactive: 'Inactive',
+  unknown: 'Read unavailable',
+};
+
+function reactAmount(value: bigint | null | undefined) {
+  return value == null ? 'Unavailable' : formatEther(value) + ' lREACT';
+}
+
+function ReactiveStatus({ health, checking, refreshing, onRefresh }: {
+  health?: ReactiveHealth; checking: boolean; refreshing: boolean; onRefresh: () => void;
+}) {
+  const state = health?.state ?? 'unknown';
+  const label = state === 'healthy' ? 'Watched on Reactive Lasna' : 'Reactive Lasna';
+  const vaultsToFund = (['base', 'unichain'] as const).filter((chain) => {
+    const funds = health?.callbacks[chain];
+    return funds && (funds.debt > 0n || funds.reserve === 0n);
+  });
+  const lastRead = health ? new Date(health.lastReadAt) : null;
+  const lasnaDebt = (health?.funds?.debt ?? 0n) > 0n;
+  const lasnaEmpty = health?.balance === 0n && health.funds?.reserve === 0n;
+  const cron = health?.cron === 'inactive' ? 'Inactive'
+    : health?.cron && lasnaDebt ? health.cron + ' · Paused by debt' : health?.cron ?? 'Unavailable';
+  return (
+    <section className="pn-monitor" aria-label="Reactive execution health" aria-busy={checking}>
+      <div className="pn-monitor__head">
+        <Radio size={15} aria-hidden />
+        {health?.router
+          ? <a className="pn-external" href={addressUrl('lasna', health.router)} target="_blank" rel="noreferrer">{label}<ArrowUpRight size={14} aria-hidden /></a>
+          : <span>{label}</span>}
+        <span className="pn-status" data-status={state}>{checking ? 'Checking…' : healthLabels[state]}</span>
+      </div>
+      {!checking && (
+        <>
+          <dl className="pn-stats">
+            <div><dt>Plan registration</dt><dd>{health?.registered == null ? 'Unavailable' : health.registered ? 'Registered' : 'Awaiting registration'}</dd></div>
+            <div><dt>Cron subscription</dt><dd>{cron}</dd></div>
+            <div><dt>Contract balance</dt><dd>{reactAmount(health?.balance)}</dd></div>
+            <div><dt>Lasna fee reserve</dt><dd>{reactAmount(health?.funds?.reserve)}</dd></div>
+            <div><dt>Lasna fee debt</dt><dd>{reactAmount(health?.funds?.debt)}</dd></div>
+          </dl>
+          {lasnaDebt && <p>Use <strong>cover debt</strong> on the linked Reactscan contract page to clear the Lasna debt.</p>}
+          {lasnaEmpty && <p>Use <strong>deposit</strong> on the linked Reactscan contract page to add lREACT to the Lasna reserve.</p>}
+          {vaultsToFund.length > 0 && <p>The plan owner can use <strong>Fund fees</strong> in Plan vaults on {vaultsToFund.map((chain) => networks[chain].label).join(' and ')}.</p>}
+          {health?.registered === false && <p>Refresh after Lasna processes the Base registration. If it stays pending, ask the Reactive deployer to check the registry subscription.</p>}
+          {health?.cron === 'inactive' && health.registered === true && <p>Ask the Reactive deployer to run <code>repairSubscriptions(planAddress)</code> on Lasna, then refresh health.</p>}
+          {state === 'unknown' && <p>Refresh health to retry the RPC reads.</p>}
+          <div className="pn-monitor__head">
+            {lastRead && <span>Last checked <time dateTime={lastRead.toISOString()} title={formatDateTime(lastRead.getTime())}>{formatClock(lastRead.getTime())}</time></span>}
+            {state !== 'healthy' && <Button type="button" variant="ghost" loading={refreshing} onClick={onRefresh}>Refresh health</Button>}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Clock({ plan, now, onCheckIn, onFinalize, children }: { plan: Plan; now: number; onCheckIn?: () => void; onFinalize?: () => void; children?: ReactNode }) {
   const reviewing = plan.status === 'review';
   const running = plan.status === 'active' || reviewing;
   const deadline = reviewing ? reviewDeadline(plan) : inactivityDeadline(plan);
   const period = reviewing ? plan.reviewPeriod : plan.waitingPeriod;
   const left = deadline === null ? 0 : Math.max(0, deadline - now);
-  const monitor = useQuery({
-    queryKey: ['monitor', plan.id], queryFn: () => readPlanMonitoring(plan),
-    enabled: !plan.demo && running, refetchInterval: 20_000, retry: false,
-  });
   const detail = reviewing ? plan.claimReason === 'contacts' ? 'Two trusted contacts confirmed the claim.' : 'The plan opened a claim after the waiting time ended.'
     : plan.status === 'active' ? 'Your activity starts a new waiting period.'
       : plan.status === 'distributed' ? 'Base Sepolia finished allocating the estate.'
@@ -52,20 +108,13 @@ function Clock({ plan, now, onCheckIn, onFinalize }: { plan: Plan; now: number; 
         <div className="pn-clock__detail">
           <p>{detail}</p>
           {running && deadline !== null && (
-            <p className="pn-note">{left > 0 ? 'Ends ' + formatDateTime(deadline * 1000) : reviewing ? 'Reactive is awaiting a payout tick.' : 'Reactive is awaiting a claim tick.'}</p>
+            <p className="pn-note">{left > 0 ? 'Ends ' + formatDateTime(deadline * 1000) : reviewing ? 'Review period ended.' : 'Waiting period ended.'}</p>
           )}
           {onCheckIn && <Button type="button" icon={reviewing ? <Shield /> : <Hand />} onClick={onCheckIn}>{reviewing ? 'Stop claim' : 'Check in'}</Button>}
           {onFinalize && <Button type="button" variant="secondary" onClick={onFinalize}>Finalize payout</Button>}
         </div>
       </div>
-      {!plan.demo && running && (monitor.data || monitor.isError) && (
-        <div className="pn-monitor">
-          <Radio size={15} aria-hidden />
-          {monitor.data ? <a className="pn-external" href={addressUrl('lasna', monitor.data.router)} target="_blank" rel="noreferrer">
-            {monitor.data.watching ? 'Watched on Reactive Lasna' : 'Awaiting registration on Lasna'}<ArrowUpRight size={14} aria-hidden />
-          </a> : <span>Reactive monitoring status unavailable</span>}
-        </div>
-      )}
+      {children}
       <Disclosure summary="Timing and proof of life">
         <dl className="pn-stats">
           <div><dt>Last proof of life</dt><dd>{plan.lastAlive ? formatDateTime(plan.lastAlive * 1000) : 'Unavailable'}</dd></div>
@@ -184,6 +233,12 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
   const canConfirm = (plan.demo || witness || !address) && plan.status === 'active';
   const pending = submittedActions(plan);
   const distributed = plan.status === 'distributed';
+  const showHealth = !plan.demo && (plan.status === 'active' || plan.status === 'review');
+  const monitor = useQuery({
+    queryKey: ['monitor', plan.id], queryFn: () => readPlanMonitoring(plan),
+    enabled: showHealth, refetchInterval: 20_000, retry: false, networkMode: 'always',
+  });
+  const health = monitor.isError ? undefined : monitor.data;
 
   function closeDialog() { setDialog((previous) => previous && { ...previous, open: false }); }
   function openAction(action: PlanAction, resumeOn?: VaultNetwork) {
@@ -199,6 +254,7 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
     setMessage(result);
     closeDialog();
     view.refresh();
+    if (showHealth) void monitor.refetch();
   }
   function runDemo(operation: 'advance' | 'transfer' | 'reset') {
     setDemoIssue(null);
@@ -257,11 +313,15 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
         <>
           <div className="pn-columns">
             <Clock plan={plan} now={view.now} onCheckIn={canCheckIn ? () => openAction('checkIn') : undefined}
-              onFinalize={canFinalize ? () => openAction('finalizePayout') : undefined} />
+              onFinalize={canFinalize ? () => openAction('finalizePayout') : undefined}>
+              {showHealth && <ReactiveStatus health={health} checking={monitor.isPending} refreshing={monitor.isFetching}
+                onRefresh={() => { void monitor.refetch(); }} />}
+            </Clock>
             <HeirList plan={plan} />
           </div>
           <div className="pn-columns">
-            <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} onAction={openAction} />
+            <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} onAction={openAction}
+              health={showHealth ? health : undefined} checkingHealth={showHealth && monitor.isPending} />
             <TrustedContacts plan={plan} canConfirm={canConfirm} onConfirm={() => openAction('confirmClaim')} />
           </div>
         </>

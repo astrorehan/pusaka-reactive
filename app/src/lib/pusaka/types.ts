@@ -7,6 +7,7 @@ export type VaultNetwork = Exclude<Network, 'lasna'>;
 export type VaultAction = { kind: 'deposit' | 'fees' | 'withdraw' | 'recover'; chain: VaultNetwork };
 export type PlanAction = 'checkIn' | 'confirmClaim' | 'cancelPlan' | 'finalizePayout' | VaultAction;
 export type Relation = 'husband' | 'wife' | 'father' | 'mother' | 'son' | 'daughter' | 'brother' | 'sister';
+export type ReactiveHealthState = 'healthy' | 'underfunded' | 'debt' | 'inactive' | 'unknown';
 
 export interface Heir {
   address: Address;
@@ -37,15 +38,34 @@ export interface Witness {
   confirmed: boolean | null;
 }
 
+export interface CallbackFunds {
+  reserve: bigint;
+  debt: bigint;
+}
+
 export interface Vault {
   chain: VaultNetwork;
   address: Address;
   balance: bigint | null;
   state: 'open' | 'paid' | 'released' | 'unknown';
-  callbackFunds?: { reserve: bigint; debt: bigint };
+  callbackFunds?: CallbackFunds;
   paid: bigint | null;
   payoutHash?: Hash;
   payments?: Record<string, { amount: bigint; deferred: boolean }>;
+}
+
+export interface ReactiveHealth {
+  state: ReactiveHealthState;
+  lastReadAt: number;
+  router: Address | null;
+  watching: boolean;
+  registered: boolean | null;
+  activeCron: bigint | null;
+  cron: 'Cron100' | 'Cron1000' | 'inactive' | null;
+  balance: bigint | null;
+  funds: CallbackFunds | null;
+  callbacks: Partial<Record<VaultNetwork, CallbackFunds>>;
+  instruction: string;
 }
 
 export interface Plan {

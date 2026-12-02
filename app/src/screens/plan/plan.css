@@ -136,8 +136,15 @@
 .pn-clock .ring__track, .pn-clock .ring__arc { stroke-width: 7; }
 .pn-clock__detail { display: grid; justify-items: center; text-align: center; gap: var(--space-2); max-width: 32ch; margin-inline: auto; }
 .pn-clock__detail > .btn { margin-top: 3px; }
-.pn-monitor { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--text-13); }
-.pn-monitor > svg { color: var(--accent); flex: none; }
+.pn-monitor { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--text-13); }
+.pn-monitor__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pn-monitor__head > svg { color: var(--accent); flex: none; }
+.pn-monitor .pn-stats { margin: 0; }
+.pn-monitor .pn-stats dd { overflow-wrap: anywhere; }
+.pn-monitor .btn { min-height: 32px; padding: 4px 8px; font-size: inherit; }
+.pn-monitor .pn-status[data-status='healthy'] { background: var(--accent-soft); color: var(--accent-text); }
+.pn-monitor .pn-status[data-status='underfunded'] { background: var(--warning-soft); color: var(--warning); }
+.pn-monitor .pn-status[data-status='debt'] { background: #4a2935; color: #ffd4d8; }
 @container (min-width: 380px) {
   .pn-clock__body { grid-template-columns: auto minmax(0, 1fr); }
   .pn-clock__detail { justify-items: start; text-align: start; margin-inline: 0; }

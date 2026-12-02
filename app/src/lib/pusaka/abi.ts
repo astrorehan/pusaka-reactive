@@ -89,14 +89,18 @@ export const satelliteAbi = parseAbi([
   'event SatelliteWithdrawal(uint64 indexed nonce, address indexed token, uint256 amount)',
 ]);
 
-export const callbackProxyAbi = parseAbi([
+export const feeProviderAbi = parseAbi([
   'function reserves(address recipient) view returns (uint256)',
   'function debt(address recipient) view returns (uint256)',
 ]);
 
+export const callbackProxyAbi = feeProviderAbi;
+
 export const reactiveAbi = parseAbi([
   'struct LogRecord { uint256 chainId; address contractAddress; uint256 topic0; uint256 topic1; uint256 topic2; uint256 topic3; bytes data; uint256 blockNumber; uint256 opCode; uint256 blockHash; uint256 txHash; uint256 logIndex; }',
   'function react(LogRecord log)',
+  'function _SERVICE_PROVIDER() view returns (address)',
+  'function activeCron() view returns (uint256)',
   'function watchedPlan(address owner) view returns (address)',
   'function retrySatellite(address plan)',
   'event CallbackQueued(address indexed plan, address indexed recipient, bytes4 indexed selector, uint256 chainId)',

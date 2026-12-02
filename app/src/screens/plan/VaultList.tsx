@@ -7,7 +7,7 @@ import { formatEth } from '../../lib/format';
 import { actionAvailable } from '../../lib/pusaka/actions';
 import { readSatelliteWithdrawal } from '../../lib/pusaka/adapter';
 import { networks } from '../../lib/pusaka/chains';
-import type { Plan, PlanAction, SatelliteWithdrawal, Vault } from '../../lib/pusaka/types';
+import type { Plan, PlanAction, ReactiveHealth, SatelliteWithdrawal, Vault } from '../../lib/pusaka/types';
 import { AddressLabel, TxLink } from './bits';
 
 function vaultCaption(plan: Plan, vault: Vault) {
@@ -43,16 +43,19 @@ interface Props {
   now: number;
   canManage: boolean;
   withdrawal: SatelliteWithdrawal | null;
+  health?: ReactiveHealth;
+  checkingHealth?: boolean;
   onAction(action: PlanAction): void;
 }
 
-export function VaultList({ plan, now, canManage, withdrawal, onAction }: Props) {
+export function VaultList({ plan, now, canManage, withdrawal, health, checkingHealth, onAction }: Props) {
   return (
     <section className="pn-card pn-vaults" aria-labelledby="vaults-title">
       <div className="pn-card-head"><h2 id="vaults-title">Plan vaults</h2><Wallet size={20} aria-hidden /></div>
       <ul className="pn-rows">
         {plan.vaults.map((vault) => {
-          const { chain, callbackFunds } = vault;
+          const { chain } = vault;
+          const callbackFunds = health ? health.callbacks[chain] : vault.callbackFunds;
           const amount = vault.state === 'paid' ? vault.paid : vault.balance;
           const canDeposit = canManage && actionAvailable(plan, { chain, kind: 'deposit' }, now);
           const canWithdraw = canManage && actionAvailable(plan, { chain, kind: 'withdraw' }, now);
@@ -99,9 +102,13 @@ export function VaultList({ plan, now, canManage, withdrawal, onAction }: Props)
                   {canFund && <Button type="button" variant="ghost" icon={<Coins />} onClick={() => onAction({ chain, kind: 'fees' })}>Fund fees</Button>}
                 </div>
               )}
-              {canFund && <p className="pn-note pn-vault__reserve">Callback reserve {callbackFunds ? formatEth(callbackFunds.reserve) : 'unavailable'}
-                {callbackFunds && callbackFunds.debt > 0n && <span className="pn-error"> · {formatEth(callbackFunds.debt)} in fees due</span>}
-              </p>}
+              {(!plan.demo || canFund) && (
+                <p className="pn-note pn-vault__reserve">
+                  {callbackFunds ? <>Callback reserve {formatEth(callbackFunds.reserve)} ·{' '}
+                    <span className={callbackFunds.debt > 0n ? 'pn-error' : undefined}>Debt {formatEth(callbackFunds.debt)}</span></>
+                    : checkingHealth ? 'Checking callback reserve and debt…' : 'Callback reserve and debt unavailable'}
+                </p>
+              )}
               {chain === 'unichain' && withdrawal && <WithdrawalStatus vault={vault} withdrawal={withdrawal} />}
             </li>
           );

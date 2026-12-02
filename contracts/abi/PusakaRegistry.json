@@ -22,6 +22,32 @@
   },
   {
     "type": "function",
+    "name": "MIN_INACTIVITY_PERIOD",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_REVIEW_PERIOD",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "createPlan",
     "inputs": [
       {
@@ -473,6 +499,11 @@
   {
     "type": "error",
     "name": "InvalidHeirs",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidPeriods",
     "inputs": []
   },
   {

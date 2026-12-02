@@ -155,8 +155,13 @@ contract PusakaPlan is CallbackVault {
         onlyServiceProvider
         onlyCallbackSender(reactive)
     {
-        if (_summary.status != Status.Active || revision != _summary.revision || block.timestamp < deadline()) return;
-        _openClaim(ClaimReason.Inactivity);
+        if (revision != _summary.revision) return;
+        _triggerByInactivity();
+    }
+
+    /// @notice Opens an inactivity claim once an active plan's deadline has arrived.
+    function triggerPublic() external nonReentrant {
+        _triggerByInactivity();
     }
 
     function finalize(address reactive, uint64 revision)
@@ -165,13 +170,13 @@ contract PusakaPlan is CallbackVault {
         onlyCallbackSender(reactive)
         nonReentrant
     {
-        if (_summary.status != Status.Triggered || revision != _summary.revision) return;
-        if (block.timestamp < _summary.reviewEndsAt) return;
-        _summary.status = Status.Distributed;
-        uint64 now_ = uint64(block.timestamp);
-        _summary.distributedAt = now_;
-        _distribute();
-        emit Distributed(++_summary.revision, now_, distributionHash);
+        if (revision != _summary.revision) return;
+        _finalize();
+    }
+
+    /// @notice Distributes a triggered plan once the review period has ended.
+    function finalizePublic() external nonReentrant {
+        _finalize();
     }
 
     /// @notice Restates the current revision if a lifecycle event missed delivery to Lasna.
@@ -206,6 +211,20 @@ contract PusakaPlan is CallbackVault {
         if (satellite == address(0)) revert NoSatellite();
         _recordHeartbeat(0, bytes32(0));
         emit SatelliteWithdrawalRequested(++_withdrawalNonce, token, amount);
+    }
+
+    function _triggerByInactivity() private {
+        if (_summary.status != Status.Active || block.timestamp < deadline()) return;
+        _openClaim(ClaimReason.Inactivity);
+    }
+
+    function _finalize() private {
+        if (_summary.status != Status.Triggered || block.timestamp < _summary.reviewEndsAt) return;
+        _summary.status = Status.Distributed;
+        uint64 now_ = uint64(block.timestamp);
+        _summary.distributedAt = now_;
+        _distribute();
+        emit Distributed(++_summary.revision, now_, distributionHash);
     }
 
     function _recordHeartbeat(uint256 originChainId, bytes32 originTxHash) private {

@@ -6,6 +6,7 @@ import {Vm} from "forge-std/Vm.sol";
 import {IReactive} from "@reactive/interfaces/IReactive.sol";
 import {AbstractCallback} from "@reactive/base/AbstractCallback.sol";
 import {AbstractPayer} from "@reactive/base/AbstractPayer.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {FaraidLib} from "@faraid/FaraidLib.sol";
 import {CallbackVault} from "../src/CallbackVault.sol";
 import {Network} from "../src/Network.sol";
@@ -27,6 +28,15 @@ contract RefusingHeir {
     }
 }
 
+contract ReentrantHeir {
+    receive() external payable {
+        (bool finalized, bytes memory finalizeError) = msg.sender.call(abi.encodeCall(PusakaPlan.finalizePublic, ()));
+        require(!finalized && bytes4(finalizeError) == ReentrancyGuard.ReentrancyGuardReentrantCall.selector);
+        (bool triggered, bytes memory triggerError) = msg.sender.call(abi.encodeCall(PusakaPlan.triggerPublic, ()));
+        require(!triggered && bytes4(triggerError) == ReentrancyGuard.ReentrancyGuardReentrantCall.selector);
+    }
+}
+
 contract ReactiveFlowTest is Test {
     struct Request {
         uint256 chainId;
@@ -45,6 +55,7 @@ contract ReactiveFlowTest is Test {
     address private constant HEIR_1 = address(0x2000);
     address private constant HEIR_2 = address(0x2001);
     address private constant BEQUEST = address(0x2002);
+    address private constant KEEPER = address(0x3000);
     bytes32 private constant SALT = keccak256("family plan");
 
     MockSystem private system;
@@ -247,6 +258,105 @@ contract ReactiveFlowTest is Test {
         assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Distributed));
     }
 
+    function test_PublicLifecycleMatchesCallbackTimingAndClosesLinkedPlan() public {
+        PusakaPlan.Config memory config = _config();
+        SatelliteVault satellite = _satellite(config.shares, 1 ether);
+        PusakaPlan plan = _create(OWNER, config, address(satellite), 1 ether);
+        uint64 deadline = plan.deadline();
+
+        vm.warp(deadline - 1);
+        vm.startPrank(KEEPER);
+        plan.triggerPublic();
+        plan.finalizePublic();
+        vm.stopPrank();
+        assertEq(plan.summary().revision, 1);
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Active));
+
+        vm.warp(deadline);
+        vm.recordLogs();
+        vm.startPrank(KEEPER);
+        plan.triggerPublic();
+        plan.triggerPublic();
+        vm.stopPrank();
+        IReactive.LogRecord memory opened = _record(vm.getRecordedLogs(), PusakaPlan.ClaimOpened.selector, Network.BASE);
+        assertEq(opened.topic1, 2);
+        (uint64 triggeredAt, uint64 reviewEndsAt, PusakaPlan.ClaimReason reason) =
+            abi.decode(opened.data, (uint64, uint64, PusakaPlan.ClaimReason));
+        assertEq(triggeredAt, deadline);
+        assertEq(reviewEndsAt, deadline + config.reviewPeriod);
+        assertEq(uint8(reason), uint8(PusakaPlan.ClaimReason.Inactivity));
+        _dispatch(opened);
+        _asProxy(PusakaPlan.triggerByInactivity.selector, address(plan), 1);
+
+        vm.warp(reviewEndsAt - 1);
+        vm.prank(KEEPER);
+        plan.finalizePublic();
+        assertEq(plan.summary().revision, 2);
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Triggered));
+
+        vm.warp(reviewEndsAt);
+        vm.recordLogs();
+        vm.startPrank(KEEPER);
+        plan.finalizePublic();
+        plan.finalizePublic();
+        plan.triggerPublic();
+        vm.stopPrank();
+        IReactive.LogRecord memory distributed =
+            _record(vm.getRecordedLogs(), PusakaPlan.Distributed.selector, Network.BASE);
+        assertEq(distributed.topic1, 3);
+        (uint64 distributedAt, bytes32 distributionHash) = abi.decode(distributed.data, (uint64, bytes32));
+        assertEq(distributedAt, reviewEndsAt);
+        assertEq(distributionHash, plan.distributionHash());
+        _asProxy(PusakaPlan.finalize.selector, address(plan), 2);
+        assertEq(plan.summary().revision, 3);
+        assertEq(HEIR_1.balance, 0.2 ether);
+
+        Request memory payout = _onlyRequest(_dispatch(distributed), address(satellite), SatelliteVault.payout.selector);
+        assertEq(_dispatch(distributed).length, 0);
+        assertEq(reactive.watchedPlan(OWNER), address(0));
+        assertEq(reactive.livePlans(), 0);
+        _assertCron(0);
+        _deliver(payout);
+        assertEq(uint8(satellite.status()), uint8(SatelliteVault.Status.Distributed));
+        assertEq(HEIR_1.balance, 0.4 ether);
+    }
+
+    function test_PublicLifecycleRejectsReentrancyDuringPayout() public {
+        PusakaPlan.Config memory config = _config();
+        ReentrantHeir heir = new ReentrantHeir();
+        config.shares.heirs[0].account = address(heir);
+        PusakaPlan plan = _create(OWNER, config, address(0), 1 ether);
+
+        vm.warp(plan.deadline());
+        vm.prank(KEEPER);
+        plan.triggerPublic();
+        vm.warp(plan.summary().reviewEndsAt);
+        vm.prank(KEEPER);
+        plan.finalizePublic();
+        assertEq(address(heir).balance, 0.2 ether);
+        assertEq(plan.summary().revision, 3);
+    }
+
+    function test_RegistryRequiresBothPeriodsToBeAtLeastOneMinute() public {
+        PusakaPlan.Config memory config = _config();
+        config.inactivityPeriod = 59 seconds;
+        config.reviewPeriod = 60 seconds;
+        vm.prank(OWNER);
+        vm.expectRevert(PusakaRegistry.InvalidPeriods.selector);
+        registry.createPlan(config, SALT, address(0));
+
+        config.inactivityPeriod = 60 seconds;
+        config.reviewPeriod = 59 seconds;
+        vm.prank(OWNER);
+        vm.expectRevert(PusakaRegistry.InvalidPeriods.selector);
+        registry.createPlan(config, SALT, address(0));
+
+        config.reviewPeriod = 60 seconds;
+        PusakaPlan plan = _create(OWNER, config, address(0), 0);
+        assertEq(plan.inactivityPeriod(), 60 seconds);
+        assertEq(plan.reviewPeriod(), 60 seconds);
+    }
+
     function test_OnlyTheProxyAndExpectedReactiveSenderCanCall() public {
         PusakaPlan plan = _create(OWNER, _config(), address(0), 0);
         vm.expectRevert(abi.encodeWithSelector(AbstractPayer.NotAuthorized.selector, address(this), Network.BASE_PROXY));
@@ -306,6 +416,48 @@ contract ReactiveFlowTest is Test {
         vm.stopPrank();
         assertEq(uint8(satellite.status()), uint8(SatelliteVault.Status.Pending));
         assertEq(address(satellite).balance, 1 ether);
+    }
+
+    function test_AnyoneCanRetryTerminalSatellitePayoutWithoutPayingTwice() public {
+        PusakaPlan.Config memory config = _config();
+        SatelliteVault satellite = _satellite(config.shares, 1 ether);
+        PusakaPlan plan = _create(OWNER, config, address(satellite), 0);
+
+        vm.prank(KEEPER);
+        vm.expectRevert(PusakaReactive.NoSatelliteAction.selector);
+        reactive.retrySatellite(address(plan));
+
+        vm.warp(plan.deadline());
+        plan.triggerPublic();
+        vm.warp(plan.summary().reviewEndsAt);
+        vm.recordLogs();
+        plan.finalizePublic();
+        IReactive.LogRecord memory distributed =
+            _record(vm.getRecordedLogs(), PusakaPlan.Distributed.selector, Network.BASE);
+        system.setRejectRequests(true);
+        assertEq(_dispatch(distributed).length, 0);
+        assertEq(reactive.livePlans(), 0);
+        assertEq(uint8(satellite.status()), uint8(SatelliteVault.Status.Pending));
+        vm.prank(KEEPER);
+        vm.expectRevert(PusakaReactive.RequestFailed.selector);
+        reactive.retrySatellite(address(plan));
+
+        system.setRejectRequests(false);
+        vm.expectEmit(true, true, true, true, address(reactive));
+        emit PusakaReactive.CallbackQueued(
+            address(plan), address(satellite), SatelliteVault.payout.selector, Network.UNICHAIN
+        );
+        vm.prank(KEEPER);
+        reactive.retrySatellite(address(plan));
+
+        vm.startPrank(Network.UNICHAIN_PROXY);
+        satellite.payout(address(reactive), plan.planId(), plan.distributionHash());
+        satellite.payout(address(reactive), plan.planId(), plan.distributionHash());
+        satellite.release(address(reactive), plan.planId(), plan.distributionHash());
+        vm.stopPrank();
+        assertEq(uint8(satellite.status()), uint8(SatelliteVault.Status.Distributed));
+        assertEq(HEIR_1.balance, 0.2 ether);
+        assertEq(HEIR_2.balance, 0.6 ether);
     }
 
     function test_TheProxyKeepsFeeDepositsSeparateAndCanCollectDebt() public {

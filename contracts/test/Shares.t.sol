@@ -31,16 +31,16 @@ contract SharesTest is Test {
         assertEq(rounded[2], 4);
     }
 
-    function test_CustomPaysLargeBequestBeforeHeirs() public view {
+    function test_CustomPaysBequestBeforeHeirs() public view {
         SharesLib.Config memory config = _custom();
-        config.bequest = SharesLib.Bequest(address(301), 0.6 ether);
+        config.bequest = SharesLib.Bequest(address(301), uint256(1 ether) / 3);
         (SharesLib.Distribution memory split, uint256[] memory shares,,) = registry.previewDistribution(config);
         assertEq(shares[0], 0.25 ether);
         assertEq(shares[1], 0.75 ether);
         (uint256 bequest, uint256[] memory heirs) = SharesLib.amounts(split, 113);
-        assertEq(bequest, 67);
-        assertEq(heirs[0], 11);
-        assertEq(heirs[1], 35);
+        assertEq(bequest, 37);
+        assertEq(heirs[0], 19);
+        assertEq(heirs[1], 57);
     }
 
     function test_CustomRequiresExactlyOneWad() public {
@@ -52,8 +52,25 @@ contract SharesTest is Test {
 
     function test_CustomRejectsDustAfterBequest() public {
         SharesLib.Config memory config = _custom();
-        config.bequest = SharesLib.Bequest(address(301), 1 ether - 1e14);
+        config.heirs[0].share = 1e14;
+        config.heirs[1].share = 1 ether - 1e14;
+        config.bequest = SharesLib.Bequest(address(301), uint256(1 ether) / 3);
         vm.expectRevert(abi.encodeWithSelector(SharesLib.DustShare.selector, config.heirs[0].account));
+        registry.previewDistribution(config);
+    }
+
+    function test_EqualAndCustomEnforceOneThirdBequestCap() public {
+        SharesLib.Config memory config = _config(hex"000000");
+        config.bequest = SharesLib.Bequest(address(301), uint256(1 ether) / 3);
+        registry.previewDistribution(config);
+
+        ++config.bequest.share;
+        vm.expectRevert(SharesLib.InvalidBequest.selector);
+        registry.previewDistribution(config);
+
+        config = _custom();
+        config.bequest = SharesLib.Bequest(address(301), uint256(1 ether) / 3 + 1);
+        vm.expectRevert(SharesLib.InvalidBequest.selector);
         registry.previewDistribution(config);
     }
 

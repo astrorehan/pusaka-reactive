@@ -134,7 +134,7 @@ contract PusakaReactive is AbstractReactive {
     }
 
     /// @notice Queues a terminal satellite callback again after the destination's fee debt has cleared.
-    function retrySatellite(address plan) external onlyOwner {
+    function retrySatellite(address plan) external {
         Watch storage watch = watches[plan];
         if (watch.satellite == address(0) || _isLive(watch)) revert NoSatelliteAction();
         if (!_sendTerminal(plan, watch)) revert RequestFailed();

@@ -46,6 +46,7 @@ library SharesLib {
 
     uint256 internal constant WAD = 1e18;
     uint256 internal constant MIN_SHARE = 1e14;
+    uint256 internal constant MAX_BEQUEST_SHARE = WAD / 3;
     uint256 internal constant MAX_HEIRS = 12;
 
     error InvalidHeirs();
@@ -79,6 +80,7 @@ library SharesLib {
         if (config.strategy == Strategy.Faraid) {
             (split.weights, split.scale, flags) = _faraidWeights(config);
         } else {
+            if (config.bequest.share > MAX_BEQUEST_SHARE) revert InvalidBequest();
             if (count == 0) revert InvalidHeirs();
             if (config.strategy == Strategy.Equal) {
                 split.scale = count;

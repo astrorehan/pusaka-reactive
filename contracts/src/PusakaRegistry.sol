@@ -6,6 +6,9 @@ import {PusakaPlan} from "./PusakaPlan.sol";
 import {SharesLib} from "./SharesLib.sol";
 
 contract PusakaRegistry {
+    uint64 public constant MIN_INACTIVITY_PERIOD = 60 seconds;
+    uint64 public constant MIN_REVIEW_PERIOD = 60 seconds;
+
     address public immutable reactiveSender;
 
     address[3] private _baseTokens;
@@ -29,6 +32,7 @@ contract PusakaRegistry {
     error ActivePlanExists();
     error PlanIdUsed();
     error InvalidReactiveSender();
+    error InvalidPeriods();
 
     constructor(address reactiveSender_, address[3] memory baseTokens, address[3] memory unichainTokens) {
         if (reactiveSender_ == address(0)) revert InvalidReactiveSender();
@@ -44,6 +48,9 @@ contract PusakaRegistry {
         payable
         returns (PusakaPlan plan)
     {
+        if (config.inactivityPeriod < MIN_INACTIVITY_PERIOD || config.reviewPeriod < MIN_REVIEW_PERIOD) {
+            revert InvalidPeriods();
+        }
         address previous = latestPlan[msg.sender];
         if (previous != address(0)) {
             PusakaPlan.Status current = PusakaPlan(payable(previous)).status();

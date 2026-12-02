@@ -362,6 +362,13 @@
   },
   {
     "type": "function",
+    "name": "finalizePublic",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "fundCallbacks",
     "inputs": [],
     "outputs": [],
@@ -644,6 +651,13 @@
         "internalType": "uint64"
       }
     ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "triggerPublic",
+    "inputs": [],
     "outputs": [],
     "stateMutability": "nonpayable"
   },

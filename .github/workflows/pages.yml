@@ -1,0 +1,53 @@
+name: Deploy app to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Build web app
+        run: npm run build -- --base="/${{ github.event.repository.name }}/"
+        env:
+          VITE_REGISTRY_ADDRESS: '0x8B0e9d11f4E6a80820a76AC87587645c291182Ba'
+          VITE_SATELLITE_FACTORY_ADDRESS: '0x91f31B8Dca5233f0d1f141688F605945fFc8869D'
+          VITE_REACTIVE_ADDRESS: '0xe5A3d103C18a63619186cbfc0a94CB8A7f0dC49D'
+      - name: Add fallback for app routes
+        run: cp dist/index.html dist/404.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: app/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

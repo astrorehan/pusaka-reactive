@@ -12,13 +12,7 @@
 }
 .home-hero__text { max-width: 560px; display: grid; justify-items: center; }
 
-.home-eyebrow {
-  font-size: var(--text-13); font-weight: 500; color: var(--gold);
-  text-transform: uppercase; letter-spacing: 0.06em;
-}
-@media (min-width: 390px) { .home-eyebrow { letter-spacing: 0.1em; } }
 .home-hero__title {
-  margin-top: var(--space-3);
   font-size: var(--text-32); line-height: 1.12; letter-spacing: -0.02em;
   text-wrap: balance;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Cable } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { ButtonLink } from '../../components/Button';
+import { BASE } from '../../lib/asset';
 import { networks } from '../../lib/pusaka/chains';
 import { FlowerStage } from './FlowerStage';
 import { SealedLetters } from './SealedLetters';
@@ -25,10 +26,6 @@ export function HomeScreen() {
     <div className="home home--studio">
       <section className="home-hero" aria-labelledby="home-title">
         <div className="home-hero__text enter">
-          <p className="home-eyebrow">
-            <span lang="id">Pusaka</span>
-            <span className="home-eyebrow__meaning">Indonesian for heirloom</span>
-          </p>
           <h1 id="home-title" className="home-hero__title">Your crypto. <span>Their future.</span></h1>
           <p className="home-hero__lead">
             One inheritance plan for your crypto across chains. Keep using your wallet as usual. If you go quiet for good,
@@ -43,12 +40,25 @@ export function HomeScreen() {
           <section className="home-built home-built--hero" aria-label="Supported networks">
             <ul className="home-built__list">
               <li>
-                <a className="home-built__link" href="https://dev.reactive.network/" target="_blank" rel="noreferrer">
-                  <Cable size={18} aria-hidden /> Powered by Reactive
+                <a className="home-built__link" href="https://dev.reactive.network/" target="_blank" rel="noreferrer" aria-label="Powered by Reactive">
+                  <span>Powered by</span>
+                  <img className="home-built__logo home-built__logo--light" src={`${BASE}brand/reactive-logotype-light.svg`} alt="" width={99} height={20} />
+                  <img className="home-built__logo home-built__logo--dark" src={`${BASE}brand/reactive-logotype-dark.svg`} alt="" width={99} height={20} />
                 </a>
               </li>
-              <li><a className="home-built__link" href={networks.base.explorer} target="_blank" rel="noreferrer">Base Sepolia</a></li>
-              <li><a className="home-built__link" href={networks.unichain.explorer} target="_blank" rel="noreferrer">Unichain Sepolia</a></li>
+              <li>
+                <a className="home-built__link" href={networks.base.explorer} target="_blank" rel="noreferrer" aria-label={networks.base.label}>
+                  <img className="home-built__logo home-built__logo--light" src={`${BASE}brand/base-lockup-light.svg`} alt="" width={63} height={16} />
+                  <img className="home-built__logo home-built__logo--dark" src={`${BASE}brand/base-lockup-dark.svg`} alt="" width={63} height={16} />
+                  <span>Sepolia</span>
+                </a>
+              </li>
+              <li>
+                <a className="home-built__link" href={networks.unichain.explorer} target="_blank" rel="noreferrer" aria-label={networks.unichain.label}>
+                  <img className="home-built__logo" src={`${BASE}brand/unichain-lockup.svg`} alt="" width={83} height={20} />
+                  <span>Sepolia</span>
+                </a>
+              </li>
             </ul>
           </section>
         </div>

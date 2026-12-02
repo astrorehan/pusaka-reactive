@@ -4,7 +4,6 @@ import { ExternalLink, Menu, Moon, Sun, Unplug, Wallet, X } from 'lucide-react';
 import { useConnection, useDisconnect } from 'wagmi';
 import { Logo } from './Logo';
 import { Button } from './Button';
-import { Banner } from './Banner';
 import { CopyButton } from './CopyButton';
 import { Popover } from './Popover';
 import { Scrollbar } from './Scrollbar';
@@ -12,7 +11,7 @@ import { useMedia } from './useMedia';
 import { DockNav } from './DockNav';
 import { WalletChoices } from './WalletChoices';
 import { usePillFx } from './pillFx';
-import { REPO_URL } from './banner-config';
+import { REPO_URL } from '../lib/links';
 import { shortAddress } from '../lib/format';
 import { applyTheme, getTheme, type Theme } from '../lib/theme';
 import './shell.css';
@@ -159,7 +158,6 @@ export function AppShell() {
     <div ref={shellRef} className={`shell${home ? ' shell--home' : workspace ? ' shell--workspace' : ''}`}>
       <a className="skip-link" href="#main">Skip to content</a>
       <div ref={top} className="shell__top">
-        <Banner />
         <div ref={headerSlot} className="header-slot">
           <header className="header">
             <div className="header__start">

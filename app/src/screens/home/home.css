@@ -2,7 +2,7 @@
 
 /* ---------------------------------------------------------------- hero */
 
-/* The first screen holds only the header and the hero. --shell-top is the measured height of the banner and header. */
+/* The first screen holds only the header and the hero. --shell-top is the measured height of the header. */
 .home-hero {
   max-width: var(--page); margin: 0 auto;
   min-height: calc(100svh - var(--shell-top, 96px));

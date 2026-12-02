@@ -1,4 +1,4 @@
-// A small panel that drops from its trigger: the phone menu, the wallet panel, the banner on phones.
+// A small panel that drops from its trigger: the phone menu and the wallet panel.
 //
 //   const [open, setOpen] = useState(false);
 //   const trigger = useRef<HTMLButtonElement>(null);

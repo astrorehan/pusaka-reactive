@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Logo } from '../../components/Logo';
 import { BASE } from '../../lib/asset';
 import { networks } from '../../lib/pusaka/chains';
-import { BUILDATHON_URL, REPO_URL } from '../../components/banner-config';
+import { BUILDATHON_URL, REPO_URL } from '../../lib/links';
 import './home-footer.css';
 
 export function HomeFooter({ scene = false }: { scene?: boolean }) {

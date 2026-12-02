@@ -38,17 +38,7 @@
   --hero-wash: rgba(23, 27, 40, 0.9);
 }
 .shell--home .shell__top { position: relative; z-index: 10; background: transparent; }
-/* Keep the required event links in a quiet line aligned with the header. */
-.shell--home .buildathon { background: transparent; border-bottom: 0; font-size: 12px; }
-.shell--home .buildathon, .shell--home .buildathon__event, .shell--home .buildathon__label,
-.shell--home .buildathon__toggle, .shell--home .header__links a { color: var(--text); }
-.shell--home .buildathon__wide { max-width: 1160px; justify-content: space-between; }
-.shell--home .buildathon__group { min-height: 32px; padding-inline: 12px; }
-.shell--home .buildathon__group:first-child { padding-left: 0; }
-.shell--home .buildathon__group:last-child { padding-right: 0; }
-.shell--home .buildathon__group + .buildathon__group::before { content: none; }
-.shell--home .buildathon__event, .shell--home .buildathon__link { min-height: 32px; }
-.shell--home .buildathon__addr .mono { font-size: 12px; }
+.shell--home .header__links a { color: var(--text); }
 .shell--home .header { max-width: 1160px; padding-top: 20px; padding-bottom: 16px; }
 .shell--home .brand__name { font-family: var(--font-body); font-size: 23px; font-weight: 600; letter-spacing: -1px; }
 .shell--home .wallet-btn { border-radius: var(--radius-full); background: var(--primary); color: var(--on-primary); border-color: transparent; padding-inline: 20px; }

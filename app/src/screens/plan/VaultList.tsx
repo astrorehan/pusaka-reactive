@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownToLine, ArrowUpFromLine, Coins, Layers2, Wallet } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Check, Coins, Wallet } from 'lucide-react';
+import { formatEther } from 'viem';
 import { Button } from '../../components/Button';
+import { ChainBadge, EthMark } from '../../components/ChainMark';
 import { formatEth } from '../../lib/format';
 import { actionAvailable } from '../../lib/pusaka/actions';
 import { readSatelliteWithdrawal } from '../../lib/pusaka/adapter';
@@ -55,21 +57,40 @@ export function VaultList({ plan, now, canManage, withdrawal, onAction }: Props)
           const canDeposit = canManage && actionAvailable(plan, { chain, kind: 'deposit' }, now);
           const canWithdraw = canManage && actionAvailable(plan, { chain, kind: 'withdraw' }, now);
           const canFund = canManage && actionAvailable(plan, { chain, kind: 'fees' }, now);
+          const paid = vault.state === 'paid';
           return (
             <li key={chain} className="pn-vault">
               <div className="pn-vault__head">
                 <div className="pn-vault__name">
-                  <span className="pn-network-icon" data-chain={chain} aria-hidden>{chain === 'base' ? <span /> : <Layers2 size={16} />}</span>
-                  <div><strong>{networks[chain].label}</strong><p className="pn-note">{vaultCaption(plan, vault)}</p></div>
+                  <ChainBadge chain={chain} size="md" />
+                  <div>
+                    <div className="pn-vault__title-row">
+                      <strong>{networks[chain].label}</strong>
+                      {paid && (
+                        <span className="pn-vault__settled">
+                          <Check size={11} aria-hidden />
+                          Settled
+                        </span>
+                      )}
+                    </div>
+                    <p className="pn-note">{vaultCaption(plan, vault)}</p>
+                  </div>
                 </div>
                 <div className="pn-vault__amount">
-                  <strong className="num">{amount === null ? '—' : formatEth(amount)}</strong>
-                  <p className="pn-note">{amount === null ? 'Amount unavailable' : vault.state === 'paid' ? 'Allocated' : 'Balance'}</p>
+                  <strong className="pn-vault__eth num" title={amount !== null ? `${formatEther(amount)} ETH` : undefined}>
+                    {amount !== null && <EthMark size={15} />}
+                    <span>{amount === null ? '—' : formatEth(amount)}</span>
+                  </strong>
+                  <p className="pn-note">{amount === null ? 'Amount unavailable' : paid ? 'Allocated' : 'Balance'}</p>
                 </div>
               </div>
               <div className="pn-vault__links">
                 <AddressLabel address={vault.address} chain={chain} demo={plan.demo} label={'Copy ' + networks[chain].label + ' vault address'} />
-                {vault.payoutHash && <TxLink network={chain} hash={vault.payoutHash}>View payout</TxLink>}
+                {vault.payoutHash && (
+                  <span className="pn-vault__tx-pill">
+                    <TxLink network={chain} hash={vault.payoutHash}>View payout</TxLink>
+                  </span>
+                )}
               </div>
               {(canDeposit || canWithdraw || canFund) && (
                 <div className="pn-actions pn-vault__buttons">

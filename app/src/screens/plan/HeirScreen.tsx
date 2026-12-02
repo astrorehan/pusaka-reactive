@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Gift, Link2 } from 'lucide-react';
 import { isAddressEqual, type Address } from 'viem';
 import { Button, ButtonLink } from '../../components/Button';
+import { ChainBadge } from '../../components/ChainMark';
 import { CopyButton } from '../../components/CopyButton';
 import { StateMessage } from '../../components/StateMessage';
 import { formatEth, heirColor, sharePercent } from '../../lib/format';
@@ -90,11 +91,14 @@ function HeirDetail({ plan, recipient, index, bequest, now, refresh }: {
             const hasPending = pendingAction(plan, { kind: 'recover', chain: vault.chain }, vault.chain, recipient);
             return (
               <li key={vault.chain}>
-                <div>
-                  <strong>{networks[vault.chain].label}</strong>
-                  <p className="pn-note">{timing}</p>
-                  {vault.payoutHash ? <TxLink network={vault.chain} hash={vault.payoutHash}>View payout</TxLink>
-                    : !plan.demo && <a className="pn-external" href={addressUrl(vault.chain, vault.address)} target="_blank" rel="noreferrer">View vault <ArrowUpRight size={14} aria-hidden /></a>}
+                <div className="pn-heir-chain-head">
+                  <ChainBadge chain={vault.chain} size="md" />
+                  <div>
+                    <strong>{networks[vault.chain].label}</strong>
+                    <p className="pn-note">{timing}</p>
+                    {vault.payoutHash ? <TxLink network={vault.chain} hash={vault.payoutHash}>View payout</TxLink>
+                      : !plan.demo && <a className="pn-external" href={addressUrl(vault.chain, vault.address)} target="_blank" rel="noreferrer">View vault <ArrowUpRight size={14} aria-hidden /></a>}
+                  </div>
                 </div>
                 <div className="pn-heir-chain-amount">
                   <strong className="num">{amount == null ? '—' : formatEth(amount)}</strong>

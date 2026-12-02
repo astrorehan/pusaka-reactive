@@ -5,6 +5,7 @@ import { Activity, ArrowLeft, ArrowUpRight, Check, ChevronRight, Clock3, FlaskCo
 import { useConnection } from 'wagmi';
 import { isAddressEqual, type Hash } from 'viem';
 import { Button } from '../../components/Button';
+import { ChainPill } from '../../components/ChainMark';
 import { actionAvailable } from '../../lib/pusaka/actions';
 import { readPlanMonitoring, transactionError } from '../../lib/pusaka/adapter';
 import { addressUrl } from '../../lib/pusaka/chains';
@@ -19,6 +20,7 @@ import { CountdownRing } from './CountdownRing';
 import { HeirList } from './HeirList';
 import { PlanTimeline } from './LoopTimeline';
 import { statusLabel } from './planLabels';
+import { SettlementOverview } from './SettlementOverview';
 import { SharePanel } from './SharePanel';
 import { countdown, formatDateTime } from './time';
 import type { usePlan } from './usePlan';
@@ -76,6 +78,61 @@ function Clock({ plan, now, onCheckIn, onFinalize }: { plan: Plan; now: number; 
   );
 }
 
+function TrustedContacts({ plan, canConfirm, onConfirm }: { plan: Plan; canConfirm: boolean; onConfirm: () => void }) {
+  const settled = plan.status === 'distributed';
+  const closed = plan.status === 'closed';
+  const finished = settled || closed;
+  const byContacts = plan.claimReason === 'contacts';
+
+  const summary = closed
+    ? 'Plan closed — no contact claim was opened.'
+    : settled
+      ? byContacts
+        ? `${plan.witnessCount} of 3 contacts confirmed and opened the claim early.`
+        : 'Not used — the claim opened automatically after inactivity.'
+      : `${plan.witnessCount} of 2 confirmations needed to open a claim.`;
+
+  function contactStateLabel(confirmed: boolean | null) {
+    if (confirmed) return <><Check size={14} aria-hidden /> Confirmed</>;
+    if (closed) return 'Inactive';
+    if (settled) return byContacts ? 'Not needed' : 'Standby';
+    return confirmed === null ? 'History unavailable' : 'Awaiting confirmation';
+  }
+
+  return (
+    <section className="pn-card pn-contacts" aria-labelledby="contacts-title">
+      <div className="pn-card-head">
+        <h2 id="contacts-title">Trusted contacts</h2>
+        <div className="pn-quorum" aria-label={`${plan.witnessCount} of 3 contacts confirmed`}>
+          {plan.witnesses.map((contact, idx) => (
+            <span
+              key={contact.address}
+              className={`pn-quorum__dot${contact.confirmed ? ' is-confirmed' : finished ? ' is-idle' : ''}`}
+              title={`Contact ${idx + 1}: ${contact.confirmed ? 'Confirmed' : finished ? 'Standby' : 'Awaiting'}`}
+            />
+          ))}
+          <Users size={18} aria-hidden />
+        </div>
+      </div>
+      <p className="pn-note">{summary}</p>
+      <ul className="pn-rows">
+        {plan.witnesses.map((contact, index) => (
+          <li key={contact.address} className="pn-contact">
+            <div>
+              <strong>Contact {index + 1}</strong>
+              <AddressLabel address={contact.address} chain="base" demo={plan.demo} label={'Copy contact ' + (index + 1) + ' address'} />
+            </div>
+            <span className={contact.confirmed ? 'pn-confirmed' : finished ? 'pn-standby-pill' : 'muted'}>
+              {contactStateLabel(contact.confirmed)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {canConfirm && <Button type="button" variant="secondary" onClick={onConfirm}>{plan.demo ? 'Simulate contact confirmation' : 'Confirm as a contact'}</Button>}
+    </section>
+  );
+}
+
 const withdrawalKey = (plan: Plan) => 'pusaka-withdrawal:' + plan.id.toLowerCase();
 
 function storedWithdrawal(plan: Plan): SatelliteWithdrawal | null {
@@ -126,6 +183,7 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
   const canFinalize = actionAvailable(plan, 'finalizePayout', view.now);
   const canConfirm = (plan.demo || witness || !address) && plan.status === 'active';
   const pending = submittedActions(plan);
+  const distributed = plan.status === 'distributed';
 
   function closeDialog() { setDialog((previous) => previous && { ...previous, open: false }); }
   function openAction(action: PlanAction, resumeOn?: VaultNetwork) {
@@ -158,7 +216,11 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
       <header className="pn-title">
         <div>
           <h1>{plan.demo ? 'Example plan' : owner ? 'Your inheritance plan' : 'Inheritance plan'}</h1>
-          <p className="pn-note">Base Sepolia{plan.vaults.length > 1 && ' · Unichain Sepolia'}</p>
+          <div className="pn-title__chains" aria-label="Plan networks">
+            <ChainPill chain="base" />
+            {plan.vaults.length > 1 && <ChainPill chain="unichain" />}
+            <ChainPill chain="lasna" />
+          </div>
         </div>
         <Button type="button" variant="secondary" icon={<Link2 />} onClick={() => setShare(true)}>Share plan</Button>
       </header>
@@ -179,29 +241,32 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
         {pending.map(({ action, network, label }) => <Button key={label} type="button" variant="secondary" icon={<Clock3 />}
           onClick={() => openAction(action, network)}>Check confirmation for {label.toLowerCase()}</Button>)}
       </div>}
-      <div className="pn-columns">
-        <Clock plan={plan} now={view.now} onCheckIn={canCheckIn ? () => openAction('checkIn') : undefined}
-          onFinalize={canFinalize ? () => openAction('finalizePayout') : undefined} />
-        <HeirList plan={plan} />
-      </div>
-      <div className="pn-columns">
-        <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} onAction={openAction} />
-        <section className="pn-card pn-contacts" aria-labelledby="contacts-title">
-          <div className="pn-card-head"><h2 id="contacts-title">Trusted contacts</h2><Users size={20} aria-hidden /></div>
-          <p className="pn-note">{plan.witnessCount} of 2 confirmations needed to open a claim.</p>
-          <ul className="pn-rows">
-            {plan.witnesses.map((contact, index) => (
-              <li key={contact.address} className="pn-contact">
-                <div><strong>Contact {index + 1}</strong><AddressLabel address={contact.address} chain="base" demo={plan.demo} label={'Copy contact ' + (index + 1) + ' address'} /></div>
-                <span className={contact.confirmed ? 'pn-confirmed' : 'muted'}>
-                  {contact.confirmed ? <><Check size={14} aria-hidden /> Confirmed</> : contact.confirmed === null ? 'History unavailable' : 'Awaiting confirmation'}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {canConfirm && <Button type="button" variant="secondary" onClick={() => openAction('confirmClaim')}>{plan.demo ? 'Simulate contact confirmation' : 'Confirm as a contact'}</Button>}
-        </section>
-      </div>
+
+      {distributed ? (
+        <>
+          <SettlementOverview plan={plan} simulatedTraces={view.simulated?.traces} />
+          <div className="pn-columns pn-columns--settled">
+            <HeirList plan={plan} />
+            <div className="pn-stack">
+              <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} onAction={openAction} />
+              <TrustedContacts plan={plan} canConfirm={canConfirm} onConfirm={() => openAction('confirmClaim')} />
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="pn-columns">
+            <Clock plan={plan} now={view.now} onCheckIn={canCheckIn ? () => openAction('checkIn') : undefined}
+              onFinalize={canFinalize ? () => openAction('finalizePayout') : undefined} />
+            <HeirList plan={plan} />
+          </div>
+          <div className="pn-columns">
+            <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} onAction={openAction} />
+            <TrustedContacts plan={plan} canConfirm={canConfirm} onConfirm={() => openAction('confirmClaim')} />
+          </div>
+        </>
+      )}
+
       <PlanTimeline plan={plan} simulatedTraces={view.simulated?.traces} />
       <footer className="pn-footer">
         <div><p className="pn-note">Plan owner</p><AddressLabel address={plan.owner} chain="base" demo={plan.demo} label="Copy owner address" /></div>

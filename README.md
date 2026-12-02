@@ -13,6 +13,8 @@ Forget It track.
 |---|---|
 | **Demo video** | [Watch the judge demo](Preparation/demo-video.mp4) · 1 min 37 sec |
 | **Demo replay** | [Open the judge replay](https://astrorehan.github.io/pusaka-reactive/#/demo) · [Read-only recorded plan](https://astrorehan.github.io/pusaka-reactive/#/plan/0xBC931643090Aa895F718DA18637C36180619CEA8) |
+| **Public repository** | [github.com/astrorehan/pusaka-reactive](https://github.com/astrorehan/pusaka-reactive) |
+| **Official deadline** | 5 Dec 2026, 20:00 UTC (6 Dec 2026, 03:00 WIB) |
 | **Web app** | [Open the testnet app](https://astrorehan.github.io/pusaka-reactive/) or [run locally](#run-the-app) |
 | **Deployed contracts** | [below](#deployed-contracts) |
 | **On-chain loops** | [below](#the-reactive-loops) |

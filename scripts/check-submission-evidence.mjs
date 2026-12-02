@@ -108,6 +108,49 @@ function checkDeployment(lines, file) {
   }
 }
 
+function checkSubmissionChecklist(content, lines) {
+  const section = videoSection(lines, 'Submission checklist');
+  const repository = 'https://github.com/astrorehan/pusaka-reactive';
+  const replay = 'https://astrorehan.github.io/pusaka-reactive/#/demo';
+
+  assert.match(section, /\*\*Public repository URL:\*\*/, 'Missing public repository checklist entry');
+  assert(links(section).some(({ url }) => url.href === repository),
+    `Submission checklist must link to ${repository}`);
+
+  assert.match(section, /\*\*Deployed addresses:\*\*/, 'Missing deployed addresses checklist entry');
+  for (const [role, chain, address] of deployment) {
+    assert(section.toLowerCase().includes(address.toLowerCase()),
+      `Submission checklist must show the ${role} address`);
+    assert(links(section).some(({ url }) => chains[chain].explorers.includes(url.origin)
+      && url.pathname.toLowerCase() === `/address/${address.toLowerCase()}`),
+    `Submission checklist must link the ${role} address`);
+  }
+
+  assert.match(section, /\*\*Four loop transaction hashes:\*\*/,
+    'Missing four loop transaction hashes checklist entry');
+  for (const loop of loops) {
+    const row = section.split(/\r?\n/).find((line) => line.includes(`| ${loop.table} |`));
+    assert(row, `Submission checklist is missing the ${loop.table} loop`);
+    for (const { hash } of loop.legs) {
+      assert(row.toLowerCase().includes(hash.toLowerCase()),
+        `${loop.table} checklist row must include ${hash}`);
+    }
+  }
+
+  assert.match(section, /\*\*Demo video artifact and duration:\*\*/,
+    'Missing demo video checklist entry');
+  assert(section.includes('](demo-video.mp4)'), 'Submission checklist must link the demo video artifact');
+  assert.match(section, /\b1 min 37 sec\b/, 'Submission checklist must state the demo duration');
+
+  assert.match(section, /\*\*Official deadline:\*\*/, 'Missing official deadline checklist entry');
+  assert(section.includes('5 Dec 2026, 20:00 UTC (6 Dec 2026, 03:00 WIB)'),
+    'Submission checklist must state the official deadline');
+
+  assert.match(section, /\*\*Judge replay URL:\*\*/, 'Missing judge replay checklist entry');
+  assert(links(section).some(({ url }) => url.href === replay),
+    `Submission checklist must link to ${replay}`);
+}
+
 function checkDocument(content, file, layout) {
   const lines = content.split(/\r?\n/);
   const obsolete = content.match(superseded);
@@ -140,6 +183,7 @@ function checkDocument(content, file, layout) {
   }
   assert.equal(txLinks(content).length, legs.length + fallbackCount, 'Unexpected transaction links outside the four loops');
   if (layout === 'table') checkDeployment(lines, file);
+  if (file === 'Preparation/dorahacks-build.md') checkSubmissionChecklist(content, lines);
 }
 
 for (const [file, layout] of files) {

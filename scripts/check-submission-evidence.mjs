@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+const root = new URL('../', import.meta.url);
+const source = new URL('app/src/lib/pusaka/recordedDemo.ts', root).href;
+// Node 22.12 supports type stripping with this flag, without app dependencies.
+const { recordedLoops, recordedPlan } = JSON.parse(execFileSync(process.execPath, [
+  '--experimental-strip-types', '--disable-warning=ExperimentalWarning', '--input-type=module', '--eval',
+  `import { recordedLoops, recordedPlan } from ${JSON.stringify(source)};
+   process.stdout.write(JSON.stringify({ recordedLoops, recordedPlan }));`,
+], { encoding: 'utf8' }));
+
+const chains = {
+  base: { name: 'Base Sepolia (84532)', explorers: ['https://sepolia.basescan.org', 'https://base-sepolia.blockscout.com'] },
+  lasna: { name: 'Reactive Lasna (5318007)', explorers: ['https://lasna.reactscan.net'] },
+  unichain: { name: 'Unichain Sepolia (1301)', explorers: ['https://unichain-sepolia.blockscout.com'] },
+};
+
+const deployment = [
+  ['PusakaRegistry', 'base', '0x8B0e9d11f4E6a80820a76AC87587645c291182Ba', 'VITE_REGISTRY_ADDRESS'],
+  ['PusakaPlan', 'base', recordedPlan],
+  ['SatelliteFactory', 'unichain', '0x91f31B8Dca5233f0d1f141688F605945fFc8869D', 'VITE_SATELLITE_FACTORY_ADDRESS'],
+  ['SatelliteVault', 'unichain', '0xcc598E896Fc1534d322a57967bAFca7da803229e'],
+  ['PusakaReactive', 'lasna', '0xe5A3d103C18a63619186cbfc0a94CB8A7f0dC49D', 'VITE_REACTIVE_ADDRESS'],
+];
+
+const loops = [
+  { kind: 'heartbeat', table: 'Proof of life', deck: 'Proof of life', video: 'Proof of life',
+    origin: 'Base WETH transfer', callback: 'Base heartbeat' },
+  { kind: 'claim', table: 'Claim', deck: 'Inactivity claim', video: 'Inactivity claim',
+    origin: 'Lasna Cron100', callback: 'Base claim' },
+  { kind: 'payout', table: 'Payout', deck: 'Payout on Base', video: 'Base payout',
+    origin: 'Lasna Cron100', callback: 'Base distribution' },
+  { kind: 'satellite', table: 'Cross-chain payout', deck: 'Payout continues on Unichain', video: 'Unichain payout',
+    origin: 'Base distribution', callback: 'Unichain distribution' },
+].map((loop) => ({
+  ...loop,
+  legs: ['origin', 'reactive', 'callback'].map((role) => ({
+    ...recordedLoops[loop.kind][role],
+    role,
+    label: role === 'reactive' ? 'Lasna reaction' : loop[role],
+  })),
+}));
+
+const legs = loops.flatMap((loop) => loop.legs);
+const hashes = new Set(legs.map(({ hash }) => hash.toLowerCase()));
+assert.equal(hashes.size, 11, 'The recorded run must contain 11 distinct transactions');
+assert.deepEqual(recordedLoops.payout.callback, recordedLoops.satellite.origin,
+  'The Base payout callback must also be the Unichain payout origin');
+
+const files = [
+  ['README.md', 'table'],
+  ['Preparation/dorahacks-build.md', 'table'],
+  ['Preparation/demo-video-script.md', 'video'],
+  ['Preparation/pitch-deck.md', 'deck'],
+];
+
+// Include abbreviated IDs so that a stale reference without a link is caught.
+const superseded = /\b0x(?:3a69416d|6958485c|7ea2fcfe|5ce2d7a6|e494417f|b88e8333|c811c6f5|29933022|84aefe04|64eb3b54|8e37aa11|1b11d5f9|a8abc097)/i;
+
+function links(content) {
+  return Array.from(content.matchAll(/\[([^\]\r\n]+)\]\((https?:\/\/[^\s)]+)\)/g), ([, label, href]) => ({
+    label,
+    url: new URL(href),
+  }));
+}
+
+function txLinks(content) {
+  return links(content).filter(({ url }) => url.pathname.startsWith('/tx/'));
+}
+
+function videoSection(lines, title) {
+  const start = lines.indexOf(`## ${title}`);
+  assert(start >= 0, `Missing ${title} section`);
+  const end = lines.findIndex((line, index) => index > start && line.startsWith('## '));
+  return lines.slice(start + 1, end < 0 ? lines.length : end).join('\n');
+}
+
+function checkLeg({ label, url }, expected, context, explorers = chains[expected.chain].explorers) {
+  const { hash, role } = expected;
+  assert.equal(label, expected.label, `${context} ${role} must be labeled "${expected.label}"`);
+  assert(explorers.includes(url.origin), `${context} ${role} must link to ${chains[expected.chain].name}`);
+  assert.equal(url.pathname.toLowerCase(), `/tx/${hash.toLowerCase()}`,
+    `${context} ${role} must link to ${hash}`);
+}
+
+function checkDeployment(lines, file) {
+  for (const [role, chain, address, config] of deployment) {
+    const rows = lines.filter((line) => line.startsWith(`| \`${role}\` |`));
+    assert.equal(rows.length, 1, `Expected one deployment row for ${role}`);
+    const [, , network, addressCell] = rows[0].split('|');
+    assert.equal(network.trim(), chains[chain].name, `${role} must be on ${chains[chain].name}`);
+    const primary = links(addressCell)[0];
+    assert.equal(primary?.label.toLowerCase(), `\`${address.toLowerCase()}\``, `${role} must show ${address}`);
+    for (const { url } of links(rows[0])) {
+      const path = url.pathname.toLowerCase();
+      const explorerLink = chains[chain].explorers.includes(url.origin) && path === `/address/${address.toLowerCase()}`;
+      const sourcifyLink = chain === 'lasna' && url.origin === 'https://repo.sourcify.dev'
+        && path === `/5318007/${address.toLowerCase()}`;
+      assert(explorerLink || sourcifyLink, `${role} must link to ${address} on ${chains[chain].name}`);
+    }
+    if (file === 'README.md' && config) {
+      const settings = lines.filter((line) => line.startsWith(`${config}=`));
+      assert.deepEqual(settings.map((line) => line.toLowerCase()), [`${config}=${address}`.toLowerCase()],
+        `${config} must be set to ${address}`);
+    }
+  }
+}
+
+function checkDocument(content, file, layout) {
+  const lines = content.split(/\r?\n/);
+  const obsolete = content.match(superseded);
+  assert(!obsolete, `Superseded run identifier ${obsolete?.[0]}`);
+  assert(!/\bWETH payments\b/i.test(content), 'The recorded payouts were in native ETH');
+  for (const [hash] of content.matchAll(/\b0x[\da-f]{64}\b/gi)) {
+    assert(hashes.has(hash.toLowerCase()), `Transaction ${hash} is outside the recorded run`);
+  }
+  for (const [, address] of content.matchAll(/\/plan\/(0x[\da-f]{40})\b/gi)) {
+    assert.equal(address.toLowerCase(), recordedPlan.toLowerCase(), `Plan links must point to ${recordedPlan}`);
+  }
+
+  for (const loop of loops) {
+    const title = loop[layout];
+    const prefix = layout === 'deck' ? `- **${title}.**` : `| ${title} |`;
+    const group = layout === 'video' ? videoSection(lines, title) : lines.find((line) => line.startsWith(prefix));
+    assert(group, `Missing ${title} evidence`);
+    const actual = txLinks(group);
+    assert.equal(actual.length, loop.legs.length, `${title} must link to its origin, Lasna reaction, and callback`);
+    actual.forEach((link, index) => checkLeg(link, loop.legs[index], title));
+  }
+
+  const fallbackCount = layout === 'video' ? 1 : 0;
+  if (fallbackCount) {
+    const fallback = txLinks(videoSection(lines, 'Recording fallbacks'));
+    assert.equal(fallback.length, fallbackCount, 'Expected a Blockscout fallback for the Base heartbeat');
+    const heartbeat = recordedLoops.heartbeat.callback;
+    checkLeg(fallback[0], { ...heartbeat, label: 'Example heartbeat receipt', role: 'callback' },
+      'Recording fallbacks', [chains.base.explorers[1]]);
+  }
+  assert.equal(txLinks(content).length, legs.length + fallbackCount, 'Unexpected transaction links outside the four loops');
+  if (layout === 'table') checkDeployment(lines, file);
+}
+
+for (const [file, layout] of files) {
+  try {
+    const content = readFileSync(new URL(file, root), 'utf8');
+    checkDocument(content, file, layout);
+    const addresses = layout === 'table' ? `, ${deployment.length} deployment addresses` : '';
+    console.log(`${file}: ${legs.length} legs, ${hashes.size} distinct transactions${addresses}`);
+  } catch (error) {
+    if (error.code === 'ENOENT' && file !== 'README.md') {
+      console.log(`${file}: absent (local draft)`);
+    } else {
+      console.error(`${file}: ${error.message}`);
+      process.exitCode = 1;
+    }
+  }
+}

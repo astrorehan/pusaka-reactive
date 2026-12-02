@@ -49,7 +49,9 @@ Steps 2 to 5 are driven by Reactive. Heirs need no gas and no app.
 | Payout | cron tick | finds plans past their review period | `finalize()` | [Lasna Cron100](https://lasna.reactscan.net/tx/0x0874cc3fd708611bd35f7735c9f08864911218441dca9a1eda7b3cf6bee1037c) → [Lasna reaction](https://lasna.reactscan.net/tx/0x737df50d8e5713d23176badfeab00cc8cbd9804333cfd2b03867421b004d1d2c) → [Base distribution](https://sepolia.basescan.org/tx/0xea430095dab31147404daff26425b1af968d222f08e231ab7a5378b400b0402d) |
 | Cross-chain payout | `Distributed` on Base Sepolia | maps the plan to its satellite vaults | `payout()` on Unichain Sepolia | [Base distribution](https://sepolia.basescan.org/tx/0xea430095dab31147404daff26425b1af968d222f08e231ab7a5378b400b0402d) → [Lasna reaction](https://lasna.reactscan.net/tx/0xace4f13a5f0bed7c9ec7f03d91044128daf283fce959bd2286b4a3058dbe0681) → [Unichain distribution](https://unichain-sepolia.blockscout.com/tx/0x0d9e70d7bcafd3e7339c7e15fc9d606818af4376211dca6b90734ad9837300d4) |
 
-The demo used a 120-second inactivity period and a 60-second review period.
+The recorded run used a 120-second inactivity period and a 60-second review period. A positive WETH transfer from
+the owner on Base Sepolia triggered the proof-of-life loop. Both vaults paid the heirs in native ETH, recorded as
+`AssetPaid` with `token = address(0)`. The Base distribution transaction is also the origin of the Unichain payout.
 
 ```
 Base Sepolia (home)                     Reactive Lasna                         Unichain Sepolia
@@ -177,6 +179,9 @@ To reproduce the loops live, use a fresh plan and have some Base Sepolia WETH re
    After review ends, a later tick finalizes the Base plan (`Distributed`).
 4. The Base `Distributed` event triggers the Unichain payout (`SatelliteDistributed`). Check `AssetPaid` on
    both chains for the heir amounts. [Recorded transactions](#the-reactive-loops)
+
+From the repository root, run `node scripts/check-submission-evidence.mjs` to check the recorded links and
+deployment addresses offline. The check also covers the three local submission drafts when present.
 
 ## Deployed contracts
 

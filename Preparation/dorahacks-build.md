@@ -12,56 +12,64 @@ and assets can be spread across chains.
 
 ## What Pusaka does
 
-1. Create a plan on Base Sepolia with heirs, an equal or custom split or the Islamic faraid template, three trusted
-   contacts, and inactivity and review periods. Link an Unichain Sepolia vault to include funds on that chain.
-2. An outgoing transfer of an allowlisted token from the owner's wallet on either chain renews the inactivity
-   deadline. The owner can also check in from the app.
-3. Reactive opens a claim when the inactivity deadline passes. Two of the three contacts can also open a claim
-   through the Base plan.
-4. The owner can cancel the claim by checking in or by making a qualifying transfer whose callback arrives during
-   review.
-5. When review ends, Reactive triggers the Base payout. It observes the resulting `Distributed` event and
-   triggers the linked Unichain vault. The vaults pay the heirs directly.
+1. Create a plan on Base Sepolia with up to 12 heirs, an equal or custom split or the Islamic faraid template, an
+   optional bequest of up to one third, three trusted contacts, and inactivity and review periods.
+2. That one Base transaction funds the plan, prepays its callback fees and fixes the address of the linked Unichain
+   Sepolia vault. Reactive creates the vault there with the same split, so both chains commit to one
+   `distributionHash`.
+3. WETH and USDC can stay in the owner's wallet: an approval to a vault is collected at payout.
+4. An outgoing WETH or USDC transfer from the owner's wallet on either chain, a deposit into either vault, or a
+   check-in on either chain renews the inactivity deadline.
+5. Reactive opens a claim when the deadline passes. Two of the three contacts can also open a claim through the
+   Base plan. The owner can cancel it during review the same ways.
+6. When review ends, Reactive triggers the Base payout, observes the resulting `Distributed` event and triggers the
+   Unichain payout. The vaults pay the heirs directly, in ETH and tokens.
 
 ## How Reactive is used
 
-`PusakaReactive` on Lasna follows plans registered on Base, allowlisted token transfers, and cron ticks.
-Its callbacks reach the plan on Base or the linked vault on Unichain. The Base plan checks its own timestamps
-before opening or finalizing a claim.
-
-The recorded testnet run used a 120-second inactivity period and a 60-second review period. A positive outgoing
-WETH transfer on Base Sepolia triggered the heartbeat. Both vaults paid heirs in native ETH, with
-`token = address(0)` in the `AssetPaid` events. The Base distribution receipt also starts the Unichain payout.
+`PusakaReactive` on Lasna follows plans registered on Base, vault requests, owner activity on both chains, and cron
+ticks. Its callbacks create the Unichain vault, renew or trigger the plan on Base, and pay out on Unichain. The Base
+plan checks its own timestamps before opening or finalizing a claim. The cron subscription adapts to the next
+deadline (Cron10000, Cron1000 or Cron100) and is dropped when no plan is live.
 
 | Loop | Origin event | Reactive (Lasna) | Callback | Tx hashes |
 |---|---|---|---|---|
-| Proof of life | `Transfer(from = owner)` of an allowlisted token, Base Sepolia or Unichain Sepolia | `PusakaReactive` updates the plan's deadline | `heartbeat()` on the plan | [Base WETH transfer](https://sepolia.basescan.org/tx/0x7a1e755bfb7da2c13e7523019a79915299b9996ca27e183139dc3e11a73d1a3e) → [Lasna reaction](https://lasna.reactscan.net/tx/0xbf5c35bace3286bb8b0056077f8e1a95d034a8d727a9fd9997572b715b319632) → [Base heartbeat](https://sepolia.basescan.org/tx/0x3f8433bd6c41c9d606d7c672d74392b5750594a4bc14f0dbd1ef19902ff778e0) |
-| Claim | cron tick | finds plans past their waiting time | `triggerByInactivity()` | [Lasna Cron100](https://lasna.reactscan.net/tx/0xd1c06f664f00cac463395740c5afd05b898a2956f1e3689291d858f16e091653) → [Lasna reaction](https://lasna.reactscan.net/tx/0xf3cdce4309ac085e26f168c9b82594865f4f6628809218b53f470cb9cea76fb0) → [Base claim](https://sepolia.basescan.org/tx/0x81bb9d74af8d997b30770c964d2264e2430e4368e47a1586c62ace01e29c0d72) |
-| Payout | cron tick | finds plans past their review period | `finalize()` | [Lasna Cron100](https://lasna.reactscan.net/tx/0x0874cc3fd708611bd35f7735c9f08864911218441dca9a1eda7b3cf6bee1037c) → [Lasna reaction](https://lasna.reactscan.net/tx/0x737df50d8e5713d23176badfeab00cc8cbd9804333cfd2b03867421b004d1d2c) → [Base distribution](https://sepolia.basescan.org/tx/0xea430095dab31147404daff26425b1af968d222f08e231ab7a5378b400b0402d) |
-| Cross-chain payout | `Distributed` on Base Sepolia | maps the plan to its satellite vaults | `payout()` on Unichain Sepolia | [Base distribution](https://sepolia.basescan.org/tx/0xea430095dab31147404daff26425b1af968d222f08e231ab7a5378b400b0402d) → [Lasna reaction](https://lasna.reactscan.net/tx/0xace4f13a5f0bed7c9ec7f03d91044128daf283fce959bd2286b4a3058dbe0681) → [Unichain distribution](https://unichain-sepolia.blockscout.com/tx/0x0d9e70d7bcafd3e7339c7e15fc9d606818af4376211dca6b90734ad9837300d4) |
+| Vault on Unichain | `SatelliteRequested` from `PusakaRegistry` on Base Sepolia | forwards the committed split to the Unichain factory | `deployFor()` creates the vault at the address fixed on Base | [Base registration](https://sepolia.basescan.org/tx/0x2de107b45814ddf126f222575c4cb8ccd4b2e0a4ec2478e30ba9d86876594b03) → [Lasna reaction](https://lasna.reactscan.net/tx/0xf44ea89e7cb98ac7c5f18ddf6e97ea162d4fdb2d4e7555f94000f185d2cfc061) → [Unichain vault created](https://unichain-sepolia.blockscout.com/tx/0x56720d796a5cfcae534075aef1d4847b56d8f7dc2a92b98023eeeb5eaa356a48) |
+| Proof of life | owner activity on Base Sepolia or Unichain Sepolia: an outgoing WETH or USDC `Transfer`, a vault deposit or a check-in (`OwnerActive`) | `PusakaReactive` relays it to the plan | `heartbeat()` on the plan | [Unichain vault deposit](https://unichain-sepolia.blockscout.com/tx/0x4c89d1316aa9b8b9f1bcca7b375f99a6f54af024d9577fdc65edc2ce4a33d3e1) → [Lasna reaction](https://lasna.reactscan.net/tx/0x6866cdb0eead2db95ce7738d4cdbe0c033afcf17c855cd2f69ad2abc478d7aaf) → [Base heartbeat](https://sepolia.basescan.org/tx/0xfc53bdc3860365953be0c12851a045abf9a941190e74608c3c67ee2eaae6ac05) |
+| Claim | cron tick | finds plans past their waiting time | `triggerByInactivity()` | [Lasna Cron100](https://lasna.reactscan.net/tx/0x5b5398bb748de2a9665349baa88dfc216e4a88acd7f47c55c3121555399acc0b) → [Lasna reaction](https://lasna.reactscan.net/tx/0x6bcb4db0ee1c84ed0e5e49904ebb33f8c1705d525166c85a314cec4cc078e384) → [Base claim](https://sepolia.basescan.org/tx/0x7fe6f7f24c26a4cbc51b262ebe677250ad1b0de82494d429cd423565c12438c2) |
+| Payout | cron tick | finds plans past their review period | `finalize()` | [Lasna Cron100](https://lasna.reactscan.net/tx/0x8736fc11fc133abb14b3f9d478f0ff9439680d1398e7c0dbf376bea04fa4a4b8) → [Lasna reaction](https://lasna.reactscan.net/tx/0xa1c90d3eb0f69e91517948e644986d7446d3b827afee2781773c53c1e18fb6e6) → [Base distribution](https://sepolia.basescan.org/tx/0x5b175920f8e4c8f5684abee8a34343b75aac2bd1e0bc349c5ab3c6bbbf5a1c6b) |
+| Cross-chain payout | `Distributed` on Base Sepolia | maps the plan to its Unichain vault | `payout()` on Unichain Sepolia | [Base distribution](https://sepolia.basescan.org/tx/0x5b175920f8e4c8f5684abee8a34343b75aac2bd1e0bc349c5ab3c6bbbf5a1c6b) → [Lasna reaction](https://lasna.reactscan.net/tx/0x7209fce95ece041ecf54fd1de6e22a8c735ce7b94d492295d70c543a3d9b37ab) → [Unichain distribution](https://unichain-sepolia.blockscout.com/tx/0xdf4f8075fb0662d39f8d68afcb829f17d5ec848170169327e2879f5e41a7c053) |
+
+The recorded testnet run used a 180-second inactivity period and a 120-second review period, a faraid split (wife,
+son, daughter, mother) and a 10% bequest. Reactive created the Unichain vault 2 seconds after the Base
+registration. A deposit into that vault was the proof of life. Both vaults paid heirs ETH and the 3 USDC pledged
+from the owner's wallet on each chain, in identical shares. The Base distribution receipt also starts the Unichain
+payout.
 
 ## Deployed contracts
 
 | Contract | Network | Address | Source |
 |---|---|---|---|
-| `PusakaRegistry` | Base Sepolia (84532) | [`0x8B0e9d11f4E6a80820a76AC87587645c291182Ba`](https://sepolia.basescan.org/address/0x8B0e9d11f4E6a80820a76AC87587645c291182Ba) | [Verified source](https://base-sepolia.blockscout.com/address/0x8B0e9d11f4E6a80820a76AC87587645c291182Ba?tab=contract) |
-| `PusakaPlan` | Base Sepolia (84532) | Created by `PusakaRegistry` for each plan. Demo [`0xBC931643090Aa895F718DA18637C36180619CEA8`](https://sepolia.basescan.org/address/0xBC931643090Aa895F718DA18637C36180619CEA8) | [Verified source](https://base-sepolia.blockscout.com/address/0xBC931643090Aa895F718DA18637C36180619CEA8?tab=contract) |
-| `SatelliteFactory` | Unichain Sepolia (1301) | [`0x91f31B8Dca5233f0d1f141688F605945fFc8869D`](https://unichain-sepolia.blockscout.com/address/0x91f31B8Dca5233f0d1f141688F605945fFc8869D) | [Verified source](https://unichain-sepolia.blockscout.com/address/0x91f31B8Dca5233f0d1f141688F605945fFc8869D?tab=contract) |
-| `SatelliteVault` | Unichain Sepolia (1301) | Created by `SatelliteFactory` for each linked vault. Demo [`0xcc598E896Fc1534d322a57967bAFca7da803229e`](https://unichain-sepolia.blockscout.com/address/0xcc598E896Fc1534d322a57967bAFca7da803229e) | [Verified source](https://unichain-sepolia.blockscout.com/address/0xcc598E896Fc1534d322a57967bAFca7da803229e?tab=contract) |
-| `PusakaReactive` | Reactive Lasna (5318007) | [`0xe5A3d103C18a63619186cbfc0a94CB8A7f0dC49D`](https://lasna.reactscan.net/address/0xe5A3d103C18a63619186cbfc0a94CB8A7f0dC49D) | [Verified source](https://lasna.reactscan.net/address/0xe5A3d103C18a63619186cbfc0a94CB8A7f0dC49D?screen=verification) · [Sourcify record](https://repo.sourcify.dev/5318007/0xe5A3d103C18a63619186cbfc0a94CB8A7f0dC49D) |
+| `PusakaRegistry` | Base Sepolia (84532) | [`0x0BCC409C825232318e24e9cA5203E3D64BD10832`](https://sepolia.basescan.org/address/0x0BCC409C825232318e24e9cA5203E3D64BD10832) | [Sourcify exact match](https://repo.sourcify.dev/84532/0x0BCC409C825232318e24e9cA5203E3D64BD10832) |
+| `PlanDeployer` | Base Sepolia (84532) | [`0xe56DF942bb24D2E257207F5fcE5D61FE1f3DB9d4`](https://sepolia.basescan.org/address/0xe56DF942bb24D2E257207F5fcE5D61FE1f3DB9d4) | [Sourcify exact match](https://repo.sourcify.dev/84532/0xe56DF942bb24D2E257207F5fcE5D61FE1f3DB9d4) |
+| `PusakaPlan` | Base Sepolia (84532) | Created through `PlanDeployer` for each plan. Demo [`0xa71f524f9890Acee091A6Ee456792119088d4BAA`](https://sepolia.basescan.org/address/0xa71f524f9890Acee091A6Ee456792119088d4BAA) | [Sourcify exact match](https://repo.sourcify.dev/84532/0xa71f524f9890Acee091A6Ee456792119088d4BAA) |
+| `SatelliteFactory` | Unichain Sepolia (1301) | [`0xd0727F792300c8Bd25a29fd00A181297CEcE94E5`](https://unichain-sepolia.blockscout.com/address/0xd0727F792300c8Bd25a29fd00A181297CEcE94E5) | [Sourcify exact match](https://repo.sourcify.dev/1301/0xd0727F792300c8Bd25a29fd00A181297CEcE94E5) |
+| `SatelliteVault` | Unichain Sepolia (1301) | Created by Reactive through `SatelliteFactory` for each linked plan. Demo [`0xCCBF89B88eFd5975D809408Cc4C7b62BbD1d109D`](https://unichain-sepolia.blockscout.com/address/0xCCBF89B88eFd5975D809408Cc4C7b62BbD1d109D) | [Sourcify exact match](https://repo.sourcify.dev/1301/0xCCBF89B88eFd5975D809408Cc4C7b62BbD1d109D) |
+| `PusakaReactive` | Reactive Lasna (5318007) | [`0xE6d902B18B6F2De6063b54af308F0B4b6AD53538`](https://lasna.reactscan.net/address/0xE6d902B18B6F2De6063b54af308F0B4b6AD53538) | [Verified source](https://lasna.reactscan.net/address/0xE6d902B18B6F2De6063b54af308F0B4b6AD53538?screen=verification) · [Sourcify exact match](https://repo.sourcify.dev/5318007/0xE6d902B18B6F2De6063b54af308F0B4b6AD53538) |
 
 ## Submission checklist
 
 - [x] **Public repository URL:** [github.com/astrorehan/pusaka-reactive](https://github.com/astrorehan/pusaka-reactive)
-- [x] **Deployed addresses:** `PusakaRegistry` [`0x8B0e9d11f4E6a80820a76AC87587645c291182Ba`](https://sepolia.basescan.org/address/0x8B0e9d11f4E6a80820a76AC87587645c291182Ba), `PusakaPlan` [`0xBC931643090Aa895F718DA18637C36180619CEA8`](https://sepolia.basescan.org/address/0xBC931643090Aa895F718DA18637C36180619CEA8), `SatelliteFactory` [`0x91f31B8Dca5233f0d1f141688F605945fFc8869D`](https://unichain-sepolia.blockscout.com/address/0x91f31B8Dca5233f0d1f141688F605945fFc8869D), `SatelliteVault` [`0xcc598E896Fc1534d322a57967bAFca7da803229e`](https://unichain-sepolia.blockscout.com/address/0xcc598E896Fc1534d322a57967bAFca7da803229e), and `PusakaReactive` [`0xe5A3d103C18a63619186cbfc0a94CB8A7f0dC49D`](https://lasna.reactscan.net/address/0xe5A3d103C18a63619186cbfc0a94CB8A7f0dC49D).
-- [x] **Four loop transaction hashes:**
+- [x] **Deployed addresses:** `PusakaRegistry` [`0x0BCC409C825232318e24e9cA5203E3D64BD10832`](https://sepolia.basescan.org/address/0x0BCC409C825232318e24e9cA5203E3D64BD10832), `PlanDeployer` [`0xe56DF942bb24D2E257207F5fcE5D61FE1f3DB9d4`](https://sepolia.basescan.org/address/0xe56DF942bb24D2E257207F5fcE5D61FE1f3DB9d4), `PusakaPlan` [`0xa71f524f9890Acee091A6Ee456792119088d4BAA`](https://sepolia.basescan.org/address/0xa71f524f9890Acee091A6Ee456792119088d4BAA), `SatelliteFactory` [`0xd0727F792300c8Bd25a29fd00A181297CEcE94E5`](https://unichain-sepolia.blockscout.com/address/0xd0727F792300c8Bd25a29fd00A181297CEcE94E5), `SatelliteVault` [`0xCCBF89B88eFd5975D809408Cc4C7b62BbD1d109D`](https://unichain-sepolia.blockscout.com/address/0xCCBF89B88eFd5975D809408Cc4C7b62BbD1d109D), and `PusakaReactive` [`0xE6d902B18B6F2De6063b54af308F0B4b6AD53538`](https://lasna.reactscan.net/address/0xE6d902B18B6F2De6063b54af308F0B4b6AD53538).
+- [x] **Five loop transaction hashes:**
 
   | Loop | Origin | Reactive | Callback |
   |---|---|---|---|
-  | Proof of life | `0x7a1e755bfb7da2c13e7523019a79915299b9996ca27e183139dc3e11a73d1a3e` | `0xbf5c35bace3286bb8b0056077f8e1a95d034a8d727a9fd9997572b715b319632` | `0x3f8433bd6c41c9d606d7c672d74392b5750594a4bc14f0dbd1ef19902ff778e0` |
-  | Claim | `0xd1c06f664f00cac463395740c5afd05b898a2956f1e3689291d858f16e091653` | `0xf3cdce4309ac085e26f168c9b82594865f4f6628809218b53f470cb9cea76fb0` | `0x81bb9d74af8d997b30770c964d2264e2430e4368e47a1586c62ace01e29c0d72` |
-  | Payout | `0x0874cc3fd708611bd35f7735c9f08864911218441dca9a1eda7b3cf6bee1037c` | `0x737df50d8e5713d23176badfeab00cc8cbd9804333cfd2b03867421b004d1d2c` | `0xea430095dab31147404daff26425b1af968d222f08e231ab7a5378b400b0402d` |
-  | Cross-chain payout | `0xea430095dab31147404daff26425b1af968d222f08e231ab7a5378b400b0402d` | `0xace4f13a5f0bed7c9ec7f03d91044128daf283fce959bd2286b4a3058dbe0681` | `0x0d9e70d7bcafd3e7339c7e15fc9d606818af4376211dca6b90734ad9837300d4` |
+  | Vault on Unichain | `0x2de107b45814ddf126f222575c4cb8ccd4b2e0a4ec2478e30ba9d86876594b03` | `0xf44ea89e7cb98ac7c5f18ddf6e97ea162d4fdb2d4e7555f94000f185d2cfc061` | `0x56720d796a5cfcae534075aef1d4847b56d8f7dc2a92b98023eeeb5eaa356a48` |
+  | Proof of life | `0x4c89d1316aa9b8b9f1bcca7b375f99a6f54af024d9577fdc65edc2ce4a33d3e1` | `0x6866cdb0eead2db95ce7738d4cdbe0c033afcf17c855cd2f69ad2abc478d7aaf` | `0xfc53bdc3860365953be0c12851a045abf9a941190e74608c3c67ee2eaae6ac05` |
+  | Claim | `0x5b5398bb748de2a9665349baa88dfc216e4a88acd7f47c55c3121555399acc0b` | `0x6bcb4db0ee1c84ed0e5e49904ebb33f8c1705d525166c85a314cec4cc078e384` | `0x7fe6f7f24c26a4cbc51b262ebe677250ad1b0de82494d429cd423565c12438c2` |
+  | Payout | `0x8736fc11fc133abb14b3f9d478f0ff9439680d1398e7c0dbf376bea04fa4a4b8` | `0xa1c90d3eb0f69e91517948e644986d7446d3b827afee2781773c53c1e18fb6e6` | `0x5b175920f8e4c8f5684abee8a34343b75aac2bd1e0bc349c5ab3c6bbbf5a1c6b` |
+  | Cross-chain payout | `0x5b175920f8e4c8f5684abee8a34343b75aac2bd1e0bc349c5ab3c6bbbf5a1c6b` | `0x7209fce95ece041ecf54fd1de6e22a8c735ce7b94d492295d70c543a3d9b37ab` | `0xdf4f8075fb0662d39f8d68afcb829f17d5ec848170169327e2879f5e41a7c053` |
 - [x] **Demo video artifact and duration:** [Preparation/demo-video.mp4](demo-video.mp4), 1 min 37 sec.
 - [x] **Official deadline:** 5 Dec 2026, 20:00 UTC (6 Dec 2026, 03:00 WIB).
 - [x] **Judge replay URL:** [astrorehan.github.io/pusaka-reactive/#/demo](https://astrorehan.github.io/pusaka-reactive/#/demo).
@@ -69,11 +77,11 @@ WETH transfer on Base Sepolia triggered the heartbeat. Both vaults paid heirs in
 ## Demo
 
 Open the [judge replay](https://astrorehan.github.io/pusaka-reactive/#/demo) for the one-minute flow with simulated
-balances. Inspect the [read-only recorded plan](https://astrorehan.github.io/pusaka-reactive/#/plan/0xBC931643090Aa895F718DA18637C36180619CEA8)
+balances. Inspect the [read-only recorded plan](https://astrorehan.github.io/pusaka-reactive/#/plan/0xa71f524f9890Acee091A6Ee456792119088d4BAA)
 for its real receipts. For local setup, use [Quick start](https://github.com/astrorehan/pusaka-reactive#quick-start).
 
 ## Built during the buildathon vs. before
 
 Before: Pusaka on Monad (Oct 2026), faraid-only, relayer-driven. From it we import `FaraidLib` / `EstateLib` as a
 dependency. Everything else, including the share strategies, plan contracts, registry, reactive contract and satellite
-vaults, was built during the buildathon. See `Preparation/` for the notes as they stood before building.
+vaults, Reactive-created Unichain vaults, wallet token pledges and adaptive cron, was built during the buildathon. See `Preparation/` for the notes as they stood before building.

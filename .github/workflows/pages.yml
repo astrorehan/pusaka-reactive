@@ -30,9 +30,10 @@ jobs:
       - name: Build web app
         run: npm run build -- --base="/${{ github.event.repository.name }}/"
         env:
-          VITE_REGISTRY_ADDRESS: '0x8B0e9d11f4E6a80820a76AC87587645c291182Ba'
-          VITE_SATELLITE_FACTORY_ADDRESS: '0x91f31B8Dca5233f0d1f141688F605945fFc8869D'
-          VITE_REACTIVE_ADDRESS: '0xe5A3d103C18a63619186cbfc0a94CB8A7f0dC49D'
+          VITE_REGISTRY_ADDRESS: '0x0BCC409C825232318e24e9cA5203E3D64BD10832'
+          VITE_SATELLITE_FACTORY_ADDRESS: '0xd0727F792300c8Bd25a29fd00A181297CEcE94E5'
+          VITE_REACTIVE_ADDRESS: '0xE6d902B18B6F2De6063b54af308F0B4b6AD53538'
+          VITE_REGISTRY_BLOCK: '66882845'
           VITE_HASH_ROUTING: '1'
       - name: Serve previously shared paths
         run: cp dist/index.html dist/404.html

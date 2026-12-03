@@ -88,8 +88,7 @@ function Sidebar({ current, activity, dark, rail = false, drawer = false, deskto
             title="Demo" onClick={onNavigate}>
             <FlaskConical aria-hidden /><span className="pw-nav-label">Demo</span>
           </Link>
-          <Link to="/docs" className="pw-nav-link" aria-current={current.startsWith('/docs') ? 'page' : undefined}
-            title="Docs" onClick={onNavigate}>
+          <Link to="/docs" className="pw-nav-link" title="Docs" onClick={onNavigate}>
             <BookOpen aria-hidden /><span className="pw-nav-label">Docs</span>
           </Link>
           <a href={`${REPO_URL}#readme`} target="_blank" rel="noreferrer" className="pw-nav-link"

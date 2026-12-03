@@ -13,6 +13,9 @@ import { OpenLinkDialog } from './OpenLinkDialog';
 import { HomeFooter } from './HomeFooter';
 import { ReactiveLoops } from './ReactiveLoops';
 import { CheatSection } from './CheatSection';
+import { SplitEngine } from './SplitEngine';
+import { SetAndForget, StallFallbacks } from './Capabilities';
+import { OnChainEvidence } from './OnChainEvidence';
 import './home.css';
 import './home-hero.css';
 import './home-landing.css';
@@ -28,8 +31,9 @@ export function HomeScreen() {
         <div className="home-hero__text enter">
           <h1 id="home-title" className="home-hero__title">Your crypto. <span>Their future.</span></h1>
           <p className="home-hero__lead">
-            One inheritance plan for your crypto across chains. Keep using your wallet as usual. If you go quiet for good,
-            Reactive opens the claim and pays your heirs after a review period.
+            One inheritance plan for Base and Unichain, set up in one transaction. Outgoing WETH or USDC transfers, vault
+            deposits and check-ins show you are still here. If they stop for your whole waiting time, Reactive opens a claim
+            and pays your heirs after a review period.
           </p>
           <div className="home-hero__ctas">
             <ButtonLink to="/new" size="lg" className="pill-fx btn--gold-shine">
@@ -66,13 +70,17 @@ export function HomeScreen() {
       </section>
 
       <SealedLetters />
+      <SplitEngine />
       <TimeScroll />
       <SubakPayout />
 
       <div className="lp-sheet">
         <StepsFrame />
+        <SetAndForget />
         <ReactiveLoops />
+        <OnChainEvidence />
         <CheatSection />
+        <StallFallbacks />
         <HeirBand onOpenLink={() => setLinkOpen(true)} />
         <ClosingCta />
         <HomeFooter scene />

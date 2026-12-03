@@ -15,32 +15,23 @@ interface Props {
   busy: boolean;
   rulesLocked: boolean;
   hash: Hash | null;
-  vaultHash: Hash | null;
-  vaultConfirmed: boolean;
+  /** ETH added to the registration for Base callback fees; null while loading or in demo mode. */
+  feeReserve: bigint | null;
   fundingError?: string;
   onAmount(value: string): void;
   onEdit(step: Step): void;
 }
 
 export function StepReview({
-  draft, resolved, demo, busy, rulesLocked, hash, vaultHash, vaultConfirmed, fundingError, onAmount, onEdit,
+  draft, resolved, demo, busy, rulesLocked, hash, feeReserve, fundingError, onAmount, onEdit,
 }: Props) {
-  const vaultReceipt = vaultHash && (
-    <section className="pw-card" aria-live="polite">
-      <h2>{vaultConfirmed ? 'Unichain vault created' : 'Unichain vault submitted'}</h2>
-      <a className="pw-link" href={transactionUrl('unichain', vaultHash)} target="_blank" rel="noreferrer">View vault transaction <ArrowUpRight size={16} aria-hidden /></a>
-    </section>
-  );
   if (hash) {
     return (
-      <>
-        <section className="pw-card" aria-live="polite">
-          <h2 tabIndex={-1}>Registration submitted</h2>
-          <p>Once it’s confirmed on Base Sepolia, you can open your plan.</p>
-          <a className="pw-link" href={transactionUrl('base', hash)} target="_blank" rel="noreferrer">View registration transaction <ArrowUpRight size={16} aria-hidden /></a>
-        </section>
-        {vaultReceipt}
-      </>
+      <section className="pw-card" aria-live="polite">
+        <h2 tabIndex={-1}>Registration submitted</h2>
+        <p>Once it’s confirmed on Base Sepolia, you can open your plan.{draft.useSatellite && ' Reactive then creates your Unichain vault.'}</p>
+        <a className="pw-link" href={transactionUrl('base', hash)} target="_blank" rel="noreferrer">View registration transaction <ArrowUpRight size={16} aria-hidden /></a>
+      </section>
     );
   }
 
@@ -81,11 +72,18 @@ export function StepReview({
         <h2 id="review-funding">Fund your plan</h2>
         <Field fkey="funding" label="Initial funding on Base Sepolia" value={draft.funding} onValue={onAmount} suffix="ETH"
           inputMode="decimal" placeholder="0.01" error={fundingError} disabled={busy} />
-        <p className="pw-fine">{demo ? 'Demo funds are simulated.' : 'Your wallet shows the network fee before you sign.'}</p>
-        {draft.useSatellite && <p className="pw-fine">Fund the linked Unichain Sepolia vault from the plan page after registration.</p>}
-        {!demo && <p className="pw-fine">Fund the Reactive callback reserves on the plan page after registration. Addresses and shares are public on-chain. Names stay in this browser.</p>}
+        {demo ? <p className="pw-fine">Demo funds are simulated.</p> : <>
+          <p className="pw-fine">
+            The transaction also adds {feeReserve === null ? 'a small amount' : <strong className="num">{formatEth(feeReserve)}</strong>} to
+            the plan’s Base fee reserve, so Reactive’s callbacks are prepaid from the start. Your wallet shows the total and the network fee before you sign.
+          </p>
+          <p className="pw-fine">
+            WETH and USDC can stay in your wallet: after registration, approve them on the plan page and the payout collects them.
+            {draft.useSatellite && ' The Unichain vault’s address is fixed by this transaction, so you can fund it right away.'}
+          </p>
+          <p className="pw-fine">Addresses and shares are public on-chain. Names stay in this browser.</p>
+        </>}
       </section>
-      {vaultReceipt}
     </>
   );
 }

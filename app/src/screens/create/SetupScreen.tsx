@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom';
 import { isAddressEqual, type Address, type Hash } from 'viem';
@@ -7,10 +7,8 @@ import { useConnection } from 'wagmi';
 import { Button } from '../../components/Button';
 import { Sheet } from '../../components/Sheet';
 import { WalletButton } from '../../components/WalletButton';
-import {
-  confirmPlan, confirmSatellite, newPlanSalt, readPreparedVault, submitPlan, submitSatellite, transactionError,
-} from '../../lib/pusaka/adapter';
-import { demoDefault, registry, satelliteFactory } from '../../lib/pusaka/chains';
+import { confirmPlan, newPlanSalt, recommendedFeeReserve, submitPlan, transactionError } from '../../lib/pusaka/adapter';
+import { demoDefault, registry } from '../../lib/pusaka/chains';
 import { createDemoPlan, demoOwner } from '../../lib/pusaka/demo';
 import { readyPath } from '../../lib/pusaka/paths';
 import { useTransaction } from '../../lib/pusaka/useTransaction';
@@ -26,7 +24,7 @@ import './setup.css';
 
 const STEPS = ['Heirs', 'Safety & timing', 'Review & fund'] as const;
 const DRAFT_KEY = `pusaka-create-v2:${registry}`;
-type SavedDraft = { draft: Draft; salt: Hash; owner: Address; vaultHash?: Hash };
+type SavedDraft = { draft: Draft; salt: Hash; owner: Address };
 
 function readDraft(): SavedDraft | null {
   try {
@@ -56,10 +54,14 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
   const [saved] = useState(() => demo ? null : readDraft());
   const [salt, setSalt] = useState(() => saved?.salt ?? newPlanSalt());
   const [submissionOwner, setSubmissionOwner] = useState(saved?.owner);
-  const [preparedHash, setPreparedHash] = useState(saved?.vaultHash);
   const homeTx = useTransaction(demo ? undefined : `pusaka-register:${registry}`);
-  const satelliteTx = useTransaction(demo ? undefined : `pusaka-vault:${satelliteFactory}`);
-  const [step, setStep] = useState<Step>(homeTx.hash || satelliteTx.hash || saved ? 3 : 1);
+  const [step, setStep] = useState<Step>(homeTx.hash || saved ? 3 : 1);
+  const feeReserve = useQuery({
+    queryKey: ['pusaka-fee-reserve', registry],
+    queryFn: recommendedFeeReserve,
+    enabled: !demo && step === 3,
+    staleTime: 60_000,
+  });
   const [draft, setDraft] = useState(() => saved?.draft ?? initialDraft(initialSplit, demo));
   const [dirty, setDirty] = useState(false);
   const [running, setRunning] = useState(false);
@@ -71,9 +73,9 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
   const fields = useRef<HTMLDivElement>(null);
   const errorNotice = useRef<HTMLDivElement>(null);
   const blocker = useBlocker(() => !allowNavigation.current && (dirty || running));
-  const hasSubmission = !!(homeTx.hash || satelliteTx.hash || preparedHash);
+  const hasSubmission = !!homeTx.hash;
   const locked = running || hasSubmission;
-  const error = localError ?? homeTx.error ?? satelliteTx.error;
+  const error = localError ?? homeTx.error;
 
   useEffect(() => {
     if (!dirty && !running) return;
@@ -120,9 +122,9 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
     requestAnimationFrame(() => fields.current?.querySelector('h2')?.focus({ preventScroll: true }));
   }
 
-  function showSuccess(id: string, hash?: Hash, vaultHash?: Hash) {
+  function showSuccess(id: string, hash?: Hash, satellite?: Address | null) {
     const state: PlanRegistration = {
-      id, hash, vaultHash, amount: draft.funding,
+      id, hash, satellite: satellite ?? undefined, amount: draft.funding,
       names: Object.fromEntries(resolved.heirs.map(({ address, name }) => [address.toLowerCase(), name.trim()])),
     };
     allowNavigation.current = true;
@@ -150,29 +152,16 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
     publishing.current = true;
     setRunning(true);
     try {
-      const input = homeTx.hash ? null : planInput(draft, resolved);
+      const input = homeTx.hash ? null : { ...planInput(draft, resolved), feeReserve: feeReserve.data };
       if (input && owner) {
         setSubmissionOwner(owner);
-        saveDraft({ draft, salt, owner, vaultHash: preparedHash });
+        saveDraft({ draft, salt, owner });
       }
-      let vault = null;
-      let vaultHash = preparedHash;
-      if (input?.useSatellite) {
-        vault = satelliteTx.hash ? null : await readPreparedVault(owner!, salt);
-        if (!vault) {
-          const deployed = await satelliteTx.run(() => submitSatellite(input, owner!, salt), confirmSatellite);
-          if (!deployed) return;
-          vault = deployed.address;
-          vaultHash = deployed.hash;
-          setPreparedHash(vaultHash);
-          saveDraft({ draft, salt, owner: owner!, vaultHash });
-        }
-      }
-      const result = await homeTx.run(() => submitPlan(input!, owner!, salt, vault), confirmPlan);
+      const result = await homeTx.run(() => submitPlan(input!, owner!, salt), confirmPlan);
       if (result) {
         saveDraft(null);
         void queryClient.invalidateQueries({ queryKey: LATEST_PLAN_KEY });
-        showSuccess(result.address, result.hash, vaultHash);
+        showSuccess(result.address, result.hash, result.satellite);
       }
     } catch (error) {
       setLocalError(transactionError(error));
@@ -204,9 +193,8 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
   }
 
   const submitLabel = step < 3 ? 'Continue' : running
-    ? homeTx.hash ? 'Waiting for Base Sepolia…' : satelliteTx.hash ? 'Waiting for Unichain Sepolia…' : 'Continue in your wallet…'
-    : homeTx.hash ? 'Check confirmation' : satelliteTx.hash ? 'Check vault confirmation'
-      : demo ? 'Create demo plan' : 'Create and fund plan';
+    ? homeTx.hash ? 'Waiting for Base Sepolia…' : 'Continue in your wallet…'
+    : homeTx.hash ? 'Check confirmation' : demo ? 'Create demo plan' : 'Create and fund plan';
 
   return (
     <div className="pw-page pw-setup">
@@ -239,7 +227,7 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
             {step === 1 && <StepHeirs draft={draft} update={update} resolved={resolved} vis={vis} demo={demo} />}
             {step === 2 && <StepSettings draft={draft} update={update} vis={vis} demo={demo} />}
             {step === 3 && <StepReview draft={draft} resolved={resolved} demo={demo} busy={running} rulesLocked={locked}
-              hash={homeTx.hash} vaultHash={satelliteTx.hash ?? preparedHash ?? null} vaultConfirmed={!!preparedHash}
+              hash={homeTx.hash} feeReserve={demo ? null : feeReserve.data ?? null}
               fundingError={attempted ? amountError : undefined}
               onAmount={(funding) => update((before) => ({ ...before, funding }))} onEdit={go} />}
           </div>

@@ -4,8 +4,18 @@ export type SplitMode = 'equal' | 'custom' | 'faraid';
 export type PlanStatus = 'active' | 'review' | 'distributed' | 'closed' | 'unknown';
 export type Network = 'base' | 'unichain' | 'lasna';
 export type VaultNetwork = Exclude<Network, 'lasna'>;
-export type VaultAction = { kind: 'deposit' | 'fees' | 'withdraw' | 'recover'; chain: VaultNetwork };
-export type PlanAction = 'checkIn' | 'confirmClaim' | 'cancelPlan' | 'finalizePayout' | VaultAction;
+/**
+ * Vault-level actions. `checkIn` on Unichain calls `SatelliteVault.checkIn()`; Reactive relays it to Base.
+ * `pledge` approves `token` to the vault so the payout collects it from the owner's wallet; `revoke` sets the
+ * allowance back to zero. Both need `token`.
+ */
+export type VaultAction = {
+  kind: 'deposit' | 'fees' | 'withdraw' | 'recover' | 'checkIn' | 'pledge' | 'revoke';
+  chain: VaultNetwork;
+  token?: Address;
+};
+/** `openClaim` calls the public `triggerPublic()` on Base; anyone may send it once the deadline has passed. */
+export type PlanAction = 'checkIn' | 'confirmClaim' | 'cancelPlan' | 'finalizePayout' | 'openClaim' | VaultAction;
 export type Relation = 'husband' | 'wife' | 'father' | 'mother' | 'son' | 'daughter' | 'brother' | 'sister';
 export type ReactiveHealthState = 'healthy' | 'underfunded' | 'debt' | 'inactive' | 'unknown';
 
@@ -29,6 +39,8 @@ export interface PlanInput {
   reviewPeriod: number;
   useSatellite: boolean;
   funding: bigint;
+  /** ETH added on top of `funding` for the plan's Base callback fees. Defaults to `recommendedFeeReserve()`. */
+  feeReserve?: bigint;
   bequest?: Bequest;
   faraid?: { deceasedMale: boolean; siblings: number };
 }
@@ -43,11 +55,29 @@ export interface CallbackFunds {
   debt: bigint;
 }
 
+/** An allowlisted ERC-20 the vault can hold and pay out. */
+export interface VaultToken {
+  address: Address;
+  symbol: string;
+  decimals: number;
+  /** Held by the vault itself. */
+  balance: bigint | null;
+  /** `pledged(token)`: min(allowance, owner balance), collected from the owner's wallet at payout. */
+  pledged: bigint | null;
+  /** Raw allowance the owner gave the vault. */
+  allowance: bigint | null;
+}
+
 export interface Vault {
   chain: VaultNetwork;
   address: Address;
   balance: bigint | null;
-  state: 'open' | 'paid' | 'released' | 'unknown';
+  /**
+   * `pending`: the Unichain vault was requested in the Base registration and Reactive has not created it yet.
+   * Its address is already final and can receive ETH or tokens.
+   */
+  state: 'open' | 'paid' | 'released' | 'pending' | 'unknown';
+  tokens?: VaultToken[];
   callbackFunds?: CallbackFunds;
   paid: bigint | null;
   payoutHash?: Hash;
@@ -60,7 +90,7 @@ export interface ReactiveHealth {
   router: Address | null;
   registered: boolean | null;
   transferSubscriptions: boolean | null;
-  cron: 'Cron100' | 'Cron1000' | 'inactive' | null;
+  cron: 'Cron100' | 'Cron1000' | 'Cron10000' | 'inactive' | null;
   balance: bigint | null;
   funds: CallbackFunds | null;
   callbacks: Partial<Record<VaultNetwork, CallbackFunds>>;
@@ -93,7 +123,8 @@ export interface SatelliteWithdrawal {
   hash: Hash;
 }
 
-export type LoopKind = 'heartbeat' | 'claim' | 'payout' | 'satellite';
+/** `vault`: the Base registration asks Reactive to create the linked Unichain vault. */
+export type LoopKind = 'vault' | 'heartbeat' | 'claim' | 'payout' | 'satellite';
 
 export interface Hop {
   chain: Network;

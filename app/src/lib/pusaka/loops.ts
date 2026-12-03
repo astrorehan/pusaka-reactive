@@ -2,10 +2,16 @@ import type { LoopKind } from './types';
 
 export const loops = [
   {
+    kind: 'vault',
+    title: 'Vault on Unichain',
+    description: 'Registering the plan on Base Sepolia tells Reactive to create the linked vault on Unichain Sepolia, with the same split, at the address the registration fixed.',
+    stages: ['Plan registered on Base', 'Vault requested', 'Vault created on Unichain'],
+  },
+  {
     kind: 'heartbeat',
     title: 'Proof of life',
-    description: 'An outgoing transfer of a watched token on a supported chain tells Reactive to restart the waiting time on Base Sepolia.',
-    stages: ['Outgoing token transfer', 'Activity recognized', 'Waiting time restarted'],
+    description: 'An outgoing WETH or USDC transfer from your wallet on Base Sepolia or Unichain Sepolia, a deposit into either vault, or a check-in on either chain tells Reactive to restart the waiting time on Base Sepolia.',
+    stages: ['Wallet activity', 'Activity recognized', 'Waiting time restarted'],
   },
   {
     kind: 'claim',
@@ -16,15 +22,15 @@ export const loops = [
   {
     kind: 'payout',
     title: 'Home payout',
-    description: 'A scheduled tick after the review period tells Reactive to pay each heir on Base Sepolia.',
+    description: 'A scheduled tick after the review period tells Reactive to pay each heir on Base Sepolia, including WETH or USDC pledged from your wallet.',
     stages: ['Scheduled tick', 'Review checked', 'Heirs paid on Base'],
   },
   {
     kind: 'satellite',
     title: 'Cross-chain payout',
-    description: 'The Base payout tells Reactive to pay the same shares from the linked vault on Unichain Sepolia.',
+    description: 'The Base payout tells Reactive to pay the same shares from the linked vault on Unichain Sepolia, including tokens pledged from your wallet there.',
     stages: ['Base payout', 'Satellite payout requested', 'Heirs paid on Unichain'],
   },
 ] as const satisfies ReadonlyArray<{ kind: LoopKind; title: string; description: string; stages: readonly string[] }>;
 
-export const proofOfLifeNote = 'Sending plain ETH emits no log. Proof of life comes from an outgoing transfer of a watched token, including during a swap, or using the check-in button.';
+export const proofOfLifeNote = 'Proof of life is an outgoing WETH or USDC transfer from your wallet on Base Sepolia or Unichain Sepolia (a swap counts), a deposit into either vault, or the check-in button on either chain. Sending plain ETH to someone else emits no log, so it does not count.';

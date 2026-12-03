@@ -70,15 +70,15 @@ describe('readPlanMonitoring', () => {
     clients.unichain.getGasPrice.mockResolvedValue(1n);
     clients.lasna.getBalance.mockResolvedValue(3_000_000n);
     mockFeeAccount('lasna', 2_000_000n);
-    mockFeeAccount('base', 4_026_000n);
-    mockFeeAccount('unichain', 2_013_000n);
+    mockFeeAccount('base', 4_576_000n);
+    mockFeeAccount('unichain', 2_288_000n);
   });
   afterEach(() => vi.unstubAllGlobals());
 
   it('accepts reserves at the current fee budget and active owner filters on both chains', async () => {
     const result = await readPlanMonitoring(plan);
     expect(result).toMatchObject({ state: 'healthy', transferSubscriptions: true, lowFunds: [],
-      feeBudgets: { lasna: 5_000_000n, base: 4_026_000n } });
+      feeBudgets: { lasna: 5_000_000n, base: 4_576_000n } });
     expect(fetchSubscriptions.mock.calls[0][0]).toContain(addresses.router);
   });
 
@@ -103,10 +103,10 @@ describe('readPlanMonitoring', () => {
   });
 
   it('uses the linked vault’s own gas price and reserve', async () => {
-    mockFeeAccount('unichain', 2_012_999n);
+    mockFeeAccount('unichain', 2_287_999n);
     const vaults = [baseVault, { ...baseVault, chain: 'unichain' as const, address: addresses.unichainProxy }];
     expect(await readPlanMonitoring({ ...plan, vaults })).toMatchObject({
-      state: 'underfunded', lowFunds: ['unichain'], feeBudgets: { unichain: 2_013_000n },
+      state: 'underfunded', lowFunds: ['unichain'], feeBudgets: { unichain: 2_288_000n },
     });
   });
 
@@ -129,8 +129,13 @@ describe('readPlanMonitoring', () => {
     clients.base.getGasPrice.mockRejectedValue(new Error('RPC unavailable'));
     const result = await readPlanMonitoring(plan);
     expect(result.state).toBe('unknown');
-    expect(result.callbacks.base).toEqual({ reserve: 4_026_000n, debt: 0n });
+    expect(result.callbacks.base).toEqual({ reserve: 4_576_000n, debt: 0n });
     expect(result.feeBudgets.base).toBeUndefined();
+  });
+
+  it('labels the idle Cron10000 tier', async () => {
+    mockRouter(BigInt(toEventSelector('Cron10000(uint256)')));
+    expect((await readPlanMonitoring(plan)).cron).toBe('Cron10000');
   });
 
   it('reports unknown when the router balance is unavailable', async () => {

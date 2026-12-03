@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Activity, ArrowRight, Clock3, GitBranch, Send } from 'lucide-react';
+import { Activity, ArrowRight, Boxes, Clock3, GitBranch, Send } from 'lucide-react';
 import { ButtonLink } from '../../components/Button';
 import { addressUrl, networks, reactiveContract } from '../../lib/pusaka/chains';
 import { loops, proofOfLifeNote } from '../../lib/pusaka/loops';
@@ -7,7 +7,7 @@ import { HomeFooter } from './HomeFooter';
 import { HeroFlower } from './HeroFlower';
 import './how-it-works.css';
 
-const ICONS = { heartbeat: Activity, claim: Clock3, payout: Send, satellite: GitBranch };
+const ICONS = { vault: Boxes, heartbeat: Activity, claim: Clock3, payout: Send, satellite: GitBranch };
 
 export function HowItWorksScreen() {
   useEffect(() => { document.title = 'How it works · Pusaka'; }, []);
@@ -18,8 +18,8 @@ export function HowItWorksScreen() {
           <h1>How Pusaka works</h1>
           <p className="hiw__lead">
             Choose who inherits and how much they receive. Split equally, set custom shares, or use the Islamic faraid template.
-            Name three trusted contacts, set your waiting and review periods, and fund the plan on Base Sepolia.
-            You can link a vault on Unichain Sepolia too.
+            Name three trusted contacts, set your waiting and review periods, and create the plan on Base Sepolia.
+            The same transaction can set up a linked vault on Unichain Sepolia, which Reactive then creates with the same split.
           </p>
         </div>
         <HeroFlower />
@@ -36,9 +36,9 @@ export function HowItWorksScreen() {
                   <div>
                     <h3>{title}</h3>
                     <p>{description}</p>
-                    {kind === 'heartbeat' && <p>{proofOfLifeNote}</p>}
+                    {kind === 'heartbeat' && <p>{proofOfLifeNote} Fee top-ups from the owner count too.</p>}
                     {kind === 'claim' && <p>The owner can check in to stop the claim during review. An eligible token transfer can also stop it when Reactive’s callback arrives before review ends.</p>}
-                    {kind === 'satellite' && <p>Heirs receive funds at their specified addresses. They need no gas, wallet connection or claim transaction.</p>}
+                    {kind === 'satellite' && <p>Heirs receive funds at their specified addresses. They need no gas, wallet connection or claim transaction. If a transfer to an heir fails, the vault records it and the heir can withdraw it later.</p>}
                   </div>
                 </li>
               );

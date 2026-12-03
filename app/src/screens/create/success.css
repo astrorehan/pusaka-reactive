@@ -27,6 +27,23 @@
 .pw-success-url .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 14px; }
 .pw-success-url .copy-btn { flex: none; }
 .pw-success-status { display: flex; align-items: center; gap: 8px; color: var(--accent-text); font-size: 14px; }
+.pw-success-steps { display: grid; gap: var(--space-3); margin: var(--space-3) 0 0; padding-left: 22px; }
+.pw-success-steps > li { display: grid; gap: 4px; min-width: 0; padding-left: 4px; }
+.pw-success-steps > li::marker { color: var(--accent-text); font-weight: 600; }
+.pw-success-steps span { color: var(--text-muted); font-size: 14px; }
+.pw-success-heirs { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.pw-success-heirs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding-left: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+  background: var(--surface-2);
+}
+.pw-success-heirs li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 @media (max-width: 520px) {
   .pw-success-heading { align-items: flex-start; flex-direction: column; }
   .pw-success-actions > .btn--primary { flex: 1 1 100%; }

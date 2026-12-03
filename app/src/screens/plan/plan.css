@@ -140,6 +140,11 @@
 .pn-monitor__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pn-monitor__head > svg { color: var(--accent); flex: none; }
 .pn-monitor .pn-stats { margin: 0; }
+.pn-monitor p { margin: 0; }
+.pn-monitor__issues { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--warning); }
+.pn-monitor__issues code { overflow-wrap: anywhere; }
+.pn-monitor .pn-disclosure { margin-top: 0; }
+.pn-monitor .pn-disclosure .pn-stats { margin-top: var(--space-2); }
 .pn-monitor .pn-stats dd { overflow-wrap: anywhere; }
 .pn-monitor .btn { min-height: 32px; padding: 4px 8px; font-size: inherit; }
 .pn-monitor .pn-status[data-status='healthy'] { background: var(--accent-soft); color: var(--accent-text); }
@@ -208,6 +213,36 @@
 .pn-vault__buttons .btn { padding-inline: 12px; }
 .pn-vault__buttons .btn__icon { width: 15px; height: 15px; }
 .pn-vault__reserve { margin-top: var(--space-2); }
+.pn-vault__pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.pn-vault__pending-note { margin-top: var(--space-2); }
+.pn-vault__tokens { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+.pn-vault__tokens > ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.pn-token {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  padding: 8px 10px;
+  border-radius: var(--radius-input);
+  background: var(--surface-2);
+}
+.pn-token__info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
+.pn-token__info strong { font-size: var(--text-13); }
+.pn-token__info .pn-note { font-size: var(--text-13); }
+.pn-token__info .num { color: var(--text); }
+.pn-token__actions { display: flex; gap: 6px; }
+.pn-token__actions .btn { min-height: 32px; padding: 4px 10px; font-size: var(--text-13); }
 .pn-withdrawal { padding: var(--space-2); border-radius: var(--radius-input); background: var(--surface-2); margin-top: var(--space-2); }
 .pn-withdrawal .pn-actions { font-size: var(--text-13); }
 .pn-quorum { display: inline-flex; align-items: center; gap: 6px; color: var(--gold); }

@@ -28,7 +28,7 @@ import { VaultList } from './VaultList';
 
 const healthLabels: Record<ReactiveHealthState, string> = {
   healthy: 'Healthy',
-  underfunded: 'Underfunded',
+  underfunded: 'Below fee budget',
   debt: 'Fees due',
   inactive: 'Inactive',
   unknown: 'Read unavailable',
@@ -45,11 +45,10 @@ function ReactiveStatus({ health, checking, refreshing, onRefresh }: {
   const label = state === 'healthy' ? 'Watched on Reactive Lasna' : 'Reactive Lasna';
   const vaultsToFund = (['base', 'unichain'] as const).filter((chain) => {
     const funds = health?.callbacks[chain];
-    return funds && (funds.debt > 0n || funds.reserve === 0n);
+    return funds && (funds.debt > 0n || health?.lowFunds.includes(chain));
   });
   const lastRead = health ? new Date(health.lastReadAt) : null;
   const lasnaDebt = (health?.funds?.debt ?? 0n) > 0n;
-  const lasnaEmpty = health?.balance === 0n && health.funds?.reserve === 0n;
   const cron = health?.cron === 'inactive' ? 'Inactive'
     : health?.cron && lasnaDebt ? health.cron + ' · Paused by debt' : health?.cron ?? 'Unavailable';
   return (
@@ -65,17 +64,21 @@ function ReactiveStatus({ health, checking, refreshing, onRefresh }: {
         <>
           <dl className="pn-stats">
             <div><dt>Plan registration</dt><dd>{health?.registered == null ? 'Unavailable' : health.registered ? 'Registered' : 'Awaiting registration'}</dd></div>
+            <div><dt>Owner transfer subscriptions</dt><dd>{health?.transferSubscriptions == null ? 'Unavailable'
+              : health.transferSubscriptions ? 'All active' : 'Missing or inactive'}</dd></div>
             <div><dt>Cron subscription</dt><dd>{cron}</dd></div>
             <div><dt>Contract balance</dt><dd>{reactAmount(health?.balance)}</dd></div>
             <div><dt>Lasna fee reserve</dt><dd>{reactAmount(health?.funds?.reserve)}</dd></div>
             <div><dt>Lasna fee debt</dt><dd>{reactAmount(health?.funds?.debt)}</dd></div>
+            <div><dt>Estimated budget for one Lasna reaction</dt><dd>{reactAmount(health?.feeBudgets.lasna)}</dd></div>
           </dl>
           {lasnaDebt && <p>Use <strong>cover debt</strong> on the linked Reactscan contract page to clear the Lasna debt.</p>}
-          {lasnaEmpty && <p>Use <strong>deposit</strong> on the linked Reactscan contract page to add lREACT to the Lasna reserve.</p>}
+          {health?.lowFunds.includes('lasna') && <p>Use <strong>deposit</strong> on the linked Reactscan contract page to add lREACT to the Lasna reserve.</p>}
           {vaultsToFund.length > 0 && <p>The plan owner can use <strong>Fund fees</strong> in Plan vaults on {vaultsToFund.map((chain) => networks[chain].label).join(' and ')}.</p>}
           {health?.registered === false && <p>Refresh after Lasna processes the Base registration. If it stays pending, ask the Reactive deployer to check the registry subscription.</p>}
-          {health?.cron === 'inactive' && health.registered === true && <p>Ask the Reactive deployer to run <code>repairSubscriptions(planAddress)</code> on Lasna, then refresh health.</p>}
-          {state === 'unknown' && <p>Refresh health to retry the RPC reads.</p>}
+          {health?.registered === true && (health.cron === 'inactive' || health.transferSubscriptions === false) &&
+            <p>Ask the Reactive deployer to run <code>repairSubscriptions(planAddress)</code> on Lasna, then refresh health.</p>}
+          {state === 'unknown' && <p>Refresh health to retry the network checks.</p>}
           <div className="pn-monitor__head">
             {lastRead && <span>Last checked <time dateTime={lastRead.toISOString()} title={formatDateTime(lastRead.getTime())}>{formatClock(lastRead.getTime())}</time></span>}
             {state !== 'healthy' && <Button type="button" variant="ghost" loading={refreshing} onClick={onRefresh}>Refresh health</Button>}

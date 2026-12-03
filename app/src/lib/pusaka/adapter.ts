@@ -1,6 +1,6 @@
 import {
   BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, UserRejectedRequestError, encodeAbiParameters,
-  isAddressEqual, keccak256, parseEventLogs, toEventSelector, toHex, zeroAddress,
+  isAddressEqual, keccak256, padHex, parseEventLogs, toEventSelector, toHex, zeroAddress,
   type Address, type Hash, type TransactionReceipt,
 } from 'viem';
 import { getConnection, getWalletClient, switchChain } from 'wagmi/actions';
@@ -18,6 +18,8 @@ const faraidRelations: Partial<Record<Relation, number>> = { husband: 0, wife: 1
 const anchorParameters = [{ type: 'address' }, { type: 'bytes32' }] as const;
 const cron100 = BigInt(toEventSelector('Cron100(uint256)'));
 const cron1000 = BigInt(toEventSelector('Cron1000(uint256)'));
+const transferTopic = toEventSelector('Transfer(address,address,uint256)');
+const anyTopic = '0xa65f96fc951c35ead38878e0f0b7a3c744a6f5ccc1476b313353ce31712313ad';
 
 function requiredRegistry() {
   if (!registry) throw new Error('A Base Sepolia registry address is required to load an on-chain plan.');
@@ -64,49 +66,107 @@ async function readReactiveRouter() {
   return router === zeroAddress ? null : router;
 }
 
+async function readTransferSubscriptions(router: Address, owner: Address) {
+  const chains = [networks.base.chain.id, networks.unichain.chain.id];
+  const [tokenLists, response] = await Promise.all([
+    clients.base.multicall({
+      allowFailure: false, deployless: true,
+      contracts: chains.map((id) => ({
+        address: requiredRegistry(), abi: registryAbi, functionName: 'proofTokens', args: [BigInt(id)],
+      } as const)),
+    }),
+    fetch(`https://lasna-api.reactscan.net/contract/${router}/subscriptions`, { signal: AbortSignal.timeout(10_000) }),
+  ]);
+  if (!response.ok) throw new Error('Reactive subscription list unavailable.');
+  // Reactscan returns both active and historical subscriptions for the requested router.
+  const rows: {
+    address: string; chain_id: number; origin_contract: string; active: boolean;
+    topic_0: string; topic_1: string; topic_2: string; topic_3: string;
+  }[] = await response.json();
+  const ownerTopic = padHex(owner, { size: 32 }).toLowerCase();
+  const filters = rows.filter((row) => row.active === true && row.address.toLowerCase() === router.toLowerCase()
+    && row.topic_0.toLowerCase() === transferTopic && row.topic_1.toLowerCase() === ownerTopic
+    && row.topic_2.toLowerCase() === anyTopic && row.topic_3.toLowerCase() === anyTopic);
+  const expected = tokenLists.flatMap((tokens, index) => tokens.filter((token) => token !== zeroAddress)
+    .map((token) => ({ chain: chains[index], token: token.toLowerCase() })));
+  return expected.length > 0 && expected.every(({ chain, token }) =>
+    filters.some((row) => row.chain_id === chain && row.origin_contract.toLowerCase() === token));
+}
+
+async function readMonitoredFees(network: Network, provider: Address, recipient: Address) {
+  const [funds, budget] = await Promise.all([
+    readFeeFunds(network, provider, recipient).catch(() => null),
+    readFeeBudget(network, provider).catch(() => null),
+  ]);
+  return { funds, budget };
+}
+
+async function readFeeBudget(network: Network, address: Address) {
+  const client = clients[network];
+  const [price, [coefficient, extraGas]] = await Promise.all([
+    client.getGasPrice(),
+    client.multicall({ deployless: true, allowFailure: false, contracts: [
+      { address, abi: feeProviderAbi, functionName: '_gasPriceCoeffPer1000' },
+      { address, abi: feeProviderAbi, functionName: '_extraGas' },
+    ] }),
+  ]);
+  // Lasna caps a reaction at 900k gas. Both destination payouts request PAYOUT_GAS in PusakaReactive.
+  const gas = network === 'lasna' ? 900_000n : 1_750_000n;
+  return (price * coefficient * (gas + extraGas) + 999n) / 1000n;
+}
+
 async function readLasnaHealth(plan: Pick<Plan, 'owner' | 'vaults'>) {
   const router = await readReactiveRouter().catch(() => null);
-  if (!router) return { router, watching: false, registered: null, activeCron: null, cron: null, balance: null, funds: null };
+  if (!router) return { router, registered: null, transferSubscriptions: null, cron: null, balance: null, funds: null, budget: null };
 
   const lasna = clients.lasna;
   const contract = { address: router, abi: reactiveAbi } as const;
-  const [watched, activeCron, balance, funds] = await Promise.all([
+  const [watched, transferSubscriptions, activeCron, balance, fees] = await Promise.all([
     lasna.readContract({ ...contract, functionName: 'watchedPlan', args: [plan.owner] }).catch(() => null),
+    readTransferSubscriptions(router, plan.owner).catch(() => null),
     lasna.readContract({ ...contract, functionName: 'activeCron' }).catch(() => null),
     lasna.getBalance({ address: router }).catch(() => null),
     lasna.readContract({ ...contract, functionName: '_SERVICE_PROVIDER' })
-      .then((provider) => readFeeFunds('lasna', provider, router)).catch(() => null),
+      .then((provider) => readMonitoredFees('lasna', provider, router)).catch(() => null),
   ]);
   const home = plan.vaults.find(({ chain }) => chain === 'base');
   const registered = watched && home ? isAddressEqual(watched, home.address) : null;
   const cron: ReactiveHealth['cron'] = activeCron === cron100 ? 'Cron100'
     : activeCron === cron1000 ? 'Cron1000' : activeCron === 0n ? 'inactive' : null;
-  return { router, watching: registered === true, registered, activeCron, cron, balance, funds };
+  return { router, registered, transferSubscriptions, cron, balance, funds: fees?.funds ?? null, budget: fees?.budget ?? null };
 }
 
 export async function readPlanMonitoring(plan: Pick<Plan, 'owner' | 'vaults'>): Promise<ReactiveHealth> {
   const [lasna, entries] = await Promise.all([
     readLasnaHealth(plan),
     Promise.all(plan.vaults.map(async ({ chain, address }) => ({
-      chain, funds: await callbackFunds(chain, address).catch(() => null),
+      chain, ...await readMonitoredFees(chain, callbackProxies[chain], address),
     }))),
   ]);
   const callbacks: ReactiveHealth['callbacks'] = {};
-  for (const { chain, funds } of entries) {
-    if (funds) callbacks[chain] = funds;
+  const { budget, ...routerHealth } = lasna;
+  const { registered, transferSubscriptions, cron, balance, funds } = routerHealth;
+  const feeBudgets: ReactiveHealth['feeBudgets'] = {};
+  const lowFunds: Network[] = [];
+  for (const entry of entries) {
+    if (entry.funds) callbacks[entry.chain] = entry.funds;
   }
-  const { registered, cron, balance, funds } = lasna;
-  const hasDebt = (funds?.debt ?? 0n) > 0n || Object.values(callbacks).some((entry) => entry.debt > 0n);
-  const state = hasDebt ? 'debt'
-    : registered === false || cron === 'inactive' ? 'inactive'
-      : registered === null || cron === null || balance === null || !funds || entries.some((entry) => !entry.funds) ? 'unknown'
-        : balance + funds.reserve === 0n || Object.values(callbacks).some((entry) => entry.reserve === 0n) ? 'underfunded' : 'healthy';
-  const instruction = state === 'underfunded' ? 'Fund the Lasna reserve or the affected destination callback vault.'
-    : state === 'debt' ? 'Clear the outstanding fee debt, then refresh the health check.'
-      : state === 'inactive' ? 'Repair the Reactive subscriptions, then refresh the health check.'
-        : state === 'unknown' ? 'Retry the health check after the RPC responds.'
-          : 'Reactive callbacks are funded and the active cron is registered.';
-  return { ...lasna, state, lastReadAt: Date.now(), callbacks, instruction };
+  // Lasna may spend the router balance. Only dedicated fee reserves count toward destination payout budgets.
+  const accounts = [
+    { chain: 'lasna' as const, funds, budget, available: funds && balance !== null ? balance + funds.reserve : null },
+    ...entries.map((entry) => ({ ...entry, available: entry.funds?.reserve ?? null })),
+  ];
+  for (const { chain, available, budget } of accounts) {
+    if (budget !== null) feeBudgets[chain] = budget;
+    if (available === 0n || (available !== null && budget !== null && available < budget)) lowFunds.push(chain);
+  }
+  let state: ReactiveHealth['state'] = 'healthy';
+  if (accounts.some(({ funds }) => funds && funds.debt > 0n)) state = 'debt';
+  else if (registered === false || transferSubscriptions === false || cron === 'inactive') state = 'inactive';
+  else if (lowFunds.length) state = 'underfunded';
+  else if (registered === null || transferSubscriptions === null || cron === null
+    || accounts.some(({ available, budget }) => available === null || budget === null)) state = 'unknown';
+  return { ...routerHealth, state, lastReadAt: Date.now(), callbacks, feeBudgets, lowFunds };
 }
 
 type Payments = NonNullable<Vault['payments']>;

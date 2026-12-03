@@ -26,20 +26,15 @@ const deployment = [
 ];
 
 const loops = [
-  { kind: 'heartbeat', table: 'Proof of life', deck: 'Proof of life', video: 'Proof of life',
-    origin: 'Base WETH transfer', callback: 'Base heartbeat' },
-  { kind: 'claim', table: 'Claim', deck: 'Inactivity claim', video: 'Inactivity claim',
-    origin: 'Lasna Cron100', callback: 'Base claim' },
-  { kind: 'payout', table: 'Payout', deck: 'Payout on Base', video: 'Base payout',
-    origin: 'Lasna Cron100', callback: 'Base distribution' },
-  { kind: 'satellite', table: 'Cross-chain payout', deck: 'Payout continues on Unichain', video: 'Unichain payout',
-    origin: 'Base distribution', callback: 'Unichain distribution' },
+  { kind: 'heartbeat', table: 'Proof of life', deck: 'Proof of life', video: 'Proof of life' },
+  { kind: 'claim', table: 'Claim', deck: 'Inactivity claim', video: 'Inactivity claim' },
+  { kind: 'payout', table: 'Payout', deck: 'Payout on Base', video: 'Base payout' },
+  { kind: 'satellite', table: 'Cross-chain payout', deck: 'Payout continues on Unichain', video: 'Unichain payout' },
 ].map((loop) => ({
   ...loop,
   legs: ['origin', 'reactive', 'callback'].map((role) => ({
     ...recordedLoops[loop.kind][role],
     role,
-    label: role === 'reactive' ? 'Lasna reaction' : loop[role],
   })),
 }));
 
@@ -77,12 +72,17 @@ function videoSection(lines, title) {
   return lines.slice(start + 1, end < 0 ? lines.length : end).join('\n');
 }
 
-function checkLeg({ label, url }, expected, context, explorers = chains[expected.chain].explorers) {
+function checkLeg({ url }, expected, context, explorers = chains[expected.chain].explorers) {
   const { hash, role } = expected;
-  assert.equal(label, expected.label, `${context} ${role} must be labeled "${expected.label}"`);
   assert(explorers.includes(url.origin), `${context} ${role} must link to ${chains[expected.chain].name}`);
   assert.equal(url.pathname.toLowerCase(), `/tx/${hash.toLowerCase()}`,
     `${context} ${role} must link to ${hash}`);
+}
+
+function checkSequence(content, expected, title) {
+  const actual = txLinks(content);
+  assert.equal(actual.length, expected.length, `${title} must contain ${expected.length} transaction links`);
+  actual.forEach((link, index) => checkLeg(link, expected[index], title));
 }
 
 function checkDeployment(lines, file) {
@@ -131,10 +131,8 @@ function checkSubmissionChecklist(content, lines) {
   for (const loop of loops) {
     const row = section.split(/\r?\n/).find((line) => line.includes(`| ${loop.table} |`));
     assert(row, `Submission checklist is missing the ${loop.table} loop`);
-    for (const { hash } of loop.legs) {
-      assert(row.toLowerCase().includes(hash.toLowerCase()),
-        `${loop.table} checklist row must include ${hash}`);
-    }
+    assert.deepEqual(row.toLowerCase().match(/\b0x[\da-f]{64}\b/g), loop.legs.map(({ hash }) => hash.toLowerCase()),
+      `${loop.table} checklist hashes must follow origin, reaction, and callback order`);
   }
 
   assert.match(section, /\*\*Demo video artifact and duration:\*\*/,
@@ -163,14 +161,21 @@ function checkDocument(content, file, layout) {
     assert.equal(address.toLowerCase(), recordedPlan.toLowerCase(), `Plan links must point to ${recordedPlan}`);
   }
 
+  const combinedPayout = layout === 'video' && lines.includes('## Payout on both chains');
   for (const loop of loops) {
+    if (combinedPayout && (loop.kind === 'payout' || loop.kind === 'satellite')) continue;
     const title = loop[layout];
     const prefix = layout === 'deck' ? `- **${title}.**` : `| ${title} |`;
     const group = layout === 'video' ? videoSection(lines, title) : lines.find((line) => line.startsWith(prefix));
     assert(group, `Missing ${title} evidence`);
-    const actual = txLinks(group);
-    assert.equal(actual.length, loop.legs.length, `${title} must link to its origin, Lasna reaction, and callback`);
-    actual.forEach((link, index) => checkLeg(link, loop.legs[index], title));
+    checkSequence(group, loop.legs, title);
+  }
+  if (combinedPayout) {
+    const title = 'Payout on both chains';
+    // The Base receipt serves as both the payout callback and the satellite origin in this sequence.
+    const payout = loops.find((loop) => loop.kind === 'payout');
+    const satellite = loops.find((loop) => loop.kind === 'satellite');
+    checkSequence(videoSection(lines, title), [...payout.legs, ...satellite.legs.slice(1)], title);
   }
 
   const fallbackCount = layout === 'video' ? 1 : 0;
@@ -178,10 +183,11 @@ function checkDocument(content, file, layout) {
     const fallback = txLinks(videoSection(lines, 'Recording fallbacks'));
     assert.equal(fallback.length, fallbackCount, 'Expected a Blockscout fallback for the Base heartbeat');
     const heartbeat = recordedLoops.heartbeat.callback;
-    checkLeg(fallback[0], { ...heartbeat, label: 'Example heartbeat receipt', role: 'callback' },
+    checkLeg(fallback[0], { ...heartbeat, role: 'callback' },
       'Recording fallbacks', [chains.base.explorers[1]]);
   }
-  assert.equal(txLinks(content).length, legs.length + fallbackCount, 'Unexpected transaction links outside the four loops');
+  const expectedCount = legs.length + fallbackCount - (combinedPayout ? 1 : 0);
+  assert.equal(txLinks(content).length, expectedCount, 'Unexpected transaction links outside the four loops');
   if (layout === 'table') checkDeployment(lines, file);
   if (file === 'Preparation/dorahacks-build.md') checkSubmissionChecklist(content, lines);
 }

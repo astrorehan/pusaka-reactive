@@ -58,14 +58,14 @@ export interface ReactiveHealth {
   state: ReactiveHealthState;
   lastReadAt: number;
   router: Address | null;
-  watching: boolean;
   registered: boolean | null;
-  activeCron: bigint | null;
+  transferSubscriptions: boolean | null;
   cron: 'Cron100' | 'Cron1000' | 'inactive' | null;
   balance: bigint | null;
   funds: CallbackFunds | null;
   callbacks: Partial<Record<VaultNetwork, CallbackFunds>>;
-  instruction: string;
+  feeBudgets: Partial<Record<Network, bigint>>;
+  lowFunds: Network[];
 }
 
 export interface Plan {

@@ -56,6 +56,7 @@ export function VaultList({ plan, now, canManage, withdrawal, health, checkingHe
         {plan.vaults.map((vault) => {
           const { chain } = vault;
           const callbackFunds = health ? health.callbacks[chain] : vault.callbackFunds;
+          const budget = health?.feeBudgets[chain];
           const amount = vault.state === 'paid' ? vault.paid : vault.balance;
           const canDeposit = canManage && actionAvailable(plan, { chain, kind: 'deposit' }, now);
           const canWithdraw = canManage && actionAvailable(plan, { chain, kind: 'withdraw' }, now);
@@ -107,6 +108,7 @@ export function VaultList({ plan, now, canManage, withdrawal, health, checkingHe
                   {callbackFunds ? <>Callback reserve {formatEth(callbackFunds.reserve)} ·{' '}
                     <span className={callbackFunds.debt > 0n ? 'pn-error' : undefined}>Debt {formatEth(callbackFunds.debt)}</span></>
                     : checkingHealth ? 'Checking callback reserve and debt…' : 'Callback reserve and debt unavailable'}
+                  {budget !== undefined && <> · Estimated budget for one payout {formatEther(budget)} ETH</>}
                 </p>
               )}
               {chain === 'unichain' && withdrawal && <WithdrawalStatus vault={vault} withdrawal={withdrawal} />}

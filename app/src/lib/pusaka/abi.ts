@@ -32,6 +32,7 @@ export const registryAbi = parseAbi([
   'function latestPlan(address owner) view returns (address)',
   'function plans(bytes32 planId) view returns (address)',
   'function reactiveSender() view returns (address)',
+  'function proofTokens(uint256 chainId) view returns (address[3])',
   'function MIN_INACTIVITY_PERIOD() view returns (uint64)',
   'function MIN_REVIEW_PERIOD() view returns (uint64)',
   'function previewDistribution(SharesConfig shares) pure returns (Distribution split, uint256[] heirSharesWad, uint8 faraidFlags, bytes32 distributionHash)',
@@ -92,6 +93,8 @@ export const satelliteAbi = parseAbi([
 export const feeProviderAbi = parseAbi([
   'function reserves(address recipient) view returns (uint256)',
   'function debt(address recipient) view returns (uint256)',
+  'function _gasPriceCoeffPer1000() view returns (uint256)',
+  'function _extraGas() view returns (uint256)',
 ]);
 
 export const callbackProxyAbi = feeProviderAbi;

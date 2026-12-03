@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { HomeFooter } from '../home/HomeFooter';
+import { Blueprint } from './Blueprint';
 import { idFromHash } from './chapters';
 import { Contents } from './Contents';
 import { LoopExplorer } from './LoopExplorer';
@@ -61,6 +62,7 @@ export function DocsScreen() {
         </div>
         <StoryLine />
         <Contents />
+        <Blueprint />
         <Reader />
       </div>
       <HomeFooter />

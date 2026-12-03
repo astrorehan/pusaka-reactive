@@ -369,6 +369,67 @@
   .docs-part__links { margin-left: 44px; }
 }
 
+/* ---------------------------------------------------------------- blueprint */
+/* A dotted sheet in theme colours. Under 900 px the tall drawing replaces the wide one. */
+
+.docs-blueprint { display: grid; gap: 24px; min-width: 0; }
+.docs-blueprint__head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px 32px; }
+.docs-blueprint__head > div { display: grid; gap: 12px; }
+.docs-blueprint__head .docs-heading { max-width: 24ch; }
+.bp { display: grid; gap: 20px; min-width: 0; margin: 0; }
+.bp-frame {
+  overflow: hidden; border-radius: 28px; box-shadow: var(--dx-shadow-float);
+  background: radial-gradient(circle at 1.5px 1.5px, var(--border) 1.15px, transparent 1.6px) 0 0 / 22px 22px, var(--dx-frame);
+}
+.bp-svg { display: block; width: 100%; height: auto; }
+.bp-svg--tall { display: none; max-width: 440px; margin-inline: auto; }
+@media (max-width: 899.98px) {
+  .bp-svg--wide { display: none; }
+  .bp-svg--tall { display: block; }
+  .bp-frame { border-radius: 22px; }
+}
+
+.bp-fig { font-family: var(--font-mono); letter-spacing: 0.14em; fill: var(--text-muted); }
+.bp-zone rect { fill: none; stroke: var(--border-strong); stroke-width: 1.5; stroke-dasharray: 6 6; }
+.bp-zone--base rect { fill: color-mix(in srgb, #0052ff 5%, transparent); stroke: color-mix(in srgb, #0052ff 40%, var(--border)); }
+.bp-zone--lasna rect { fill: color-mix(in srgb, #62d0ff 6%, transparent); stroke: color-mix(in srgb, #7b6cff 40%, var(--border)); }
+.bp-zone--unichain rect { fill: color-mix(in srgb, #f50db4 5%, transparent); stroke: color-mix(in srgb, #f50db4 36%, var(--border)); }
+.bp-zone__label { font-family: var(--font-mono); letter-spacing: 0.12em; fill: var(--text-muted); }
+.bp-box rect { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
+.bp-box--key rect { stroke: var(--gold); stroke-width: 2.2; }
+.bp-box--pay rect { stroke: color-mix(in srgb, var(--accent-text) 60%, var(--border)); }
+.bp-box__title { font-family: var(--font-body); font-weight: 560; fill: var(--text); }
+.bp-box__sub { font-family: var(--font-mono); fill: var(--text-muted); }
+.bp-box--key .bp-box__sub { fill: var(--gold); }
+.bp-box--pay .bp-box__sub { fill: var(--accent-text); }
+.bp-edge { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.bp-edge--flow { stroke: var(--gold); stroke-width: 2.6; }
+.bp-edge--thin { stroke: var(--text-muted); stroke-width: 1.6; }
+.bp-edge--watch { stroke: var(--text-muted); stroke-width: 1.6; stroke-dasharray: 5 6; }
+.bp-edge--pay { stroke: var(--accent-text); stroke-width: 2.2; }
+.bp-arrow { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bp-arrow--flow { stroke: var(--gold); }
+.bp-arrow--thin, .bp-arrow--watch { stroke: var(--text-muted); }
+.bp-arrow--pay { stroke: var(--accent-text); }
+.bp-note { font-family: var(--font-mono); fill: var(--text-muted); }
+.bp-note--pay { fill: var(--accent-text); letter-spacing: 0.1em; }
+.bp-step circle { fill: var(--gold); }
+.bp-step text { font-family: var(--font-mono); font-weight: 650; fill: var(--bg); }
+.bp-bead--flow { fill: var(--surface); stroke: var(--gold); stroke-width: 2.5; }
+.bp-bead--pay { fill: var(--accent-text); }
+
+.bp-legend {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px;
+  margin: 0; padding: 0; list-style: none; color: var(--text-muted); font-size: 14.5px; line-height: 1.5;
+}
+.bp-legend li { display: flex; align-items: flex-start; gap: 10px; }
+.bp-legend__num {
+  display: grid; place-items: center; width: 22px; height: 22px; flex: none; margin-top: 1px; border-radius: 50%;
+  background: var(--gold); color: var(--bg); font-family: var(--font-mono); font-size: 11.5px; font-weight: 650;
+}
+@media (max-width: 699.98px) { .bp-legend { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .bp-beads { display: none; } }
+
 /* ---------------------------------------------------------------- reader */
 
 .dx-reader { display: grid; gap: 28px; min-width: 0; scroll-margin-top: var(--dx-scroll-pad); }

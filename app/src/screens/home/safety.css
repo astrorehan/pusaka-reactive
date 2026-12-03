@@ -1,0 +1,97 @@
+/* What if something goes wrong? (SafetySection.tsx): a plain list of cases beside the paddy water. The notice,
+   Pusaka's answer and the plan card reuse the glass of the paddy scene (landing.css .glass-water, .pb, .pc). */
+
+.sg-body { display: grid; gap: 28px; max-width: 1067px; margin: 0 auto; }
+@media (min-width: 960px) { .sg-body { grid-template-columns: 300px minmax(0, 1fr); gap: 44px; align-items: center; } }
+
+/* ---------------------------------------------------------------- the cases */
+
+.sg-pick { display: grid; gap: 22px; align-content: center; }
+.sg-group__title { margin: 0 0 6px 12px; font-size: 14px; font-weight: 500; color: var(--text-muted); }
+.sg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.sg-case {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px;
+  border: 0; border-radius: 14px; background: none; color: var(--text-muted);
+  font-size: 16px; font-weight: 500; line-height: 1.3; text-align: left;
+  transition: background-color 200ms ease, color 200ms ease, transform var(--dur-press) var(--ease-out);
+}
+.sg-case:active { transform: scale(0.98); }
+@media (hover: hover) and (pointer: fine) {
+  .sg-case:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); color: var(--text); }
+}
+.sg-case[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: 0 12px 26px -18px rgba(19, 27, 51, 0.45); }
+.sg-case__mark {
+  flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--border);
+  transition: background-color 200ms ease, transform 260ms var(--ease-spring);
+}
+.sg-case[aria-pressed='true'] .sg-case__mark { background: var(--danger); transform: scale(1.25); }
+.sg-case[aria-pressed='true'][data-kind='stall'] .sg-case__mark { background: var(--accent); }
+
+/* ---------------------------------------------------------------- the stage */
+
+.sg-stage {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: grid; min-height: 520px; border-radius: 28px;
+  background: #2e4a3c;
+  box-shadow: var(--lp-card-shadow);
+}
+/* After dark the water dims with the rest of the scene (--lp-dusk is 0 by day). */
+.sg-stage__photo {
+  position: absolute; inset: 0; z-index: -2; display: block;
+  width: 100%; height: 100%; object-fit: cover; object-position: 100% 50%;
+  filter: brightness(calc(1 - var(--lp-dusk, 0) * 0.6));
+}
+.sg-stage__grain { position: absolute; inset: 0; z-index: -1; }
+
+/* Every case sits in the same cell; the tallest one sets the stage height. */
+.sg-scenes { display: grid; place-items: center; padding: 40px 28px; }
+.sg-scene { grid-area: 1 / 1; display: grid; gap: 14px; width: min(410px, 100%); }
+.sg-scene:not(.is-on) { pointer-events: none; }
+.sg-scene > * {
+  opacity: 0; transform: translateY(12px);
+  transition: opacity 240ms var(--ease-out), transform 420ms var(--ease-out);
+}
+.sg-scene.is-on > * { opacity: 1; transform: none; }
+.sg-scene.is-on > :nth-child(2) { transition-delay: 160ms; }
+.sg-scene.is-on > :nth-child(3) { transition-delay: 320ms; }
+
+/* The notice */
+.sg-event {
+  justify-self: start; display: flex; align-items: center; gap: 10px; margin: 0;
+  padding: 8px 16px 8px 8px; border-radius: 16px; font-size: 13.5px; font-weight: 500; line-height: 1.35;
+  rotate: -1.5deg;
+}
+.sg-event__icon {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--danger-soft); color: var(--danger);
+}
+.sg-scene[data-kind='stall'] .sg-event__icon { background: var(--warning-soft); color: var(--warning); }
+.sg-event__icon svg { width: 15px; height: 15px; stroke-width: 2; }
+
+/* Pusaka's answer and the card */
+.sg-reply { margin-left: 18px; }
+.sg-card { rotate: var(--tilt, 0deg); }
+.sg .pc__badge[data-tone='stop'] { background: var(--danger-soft); color: var(--danger); }
+.sg-meta { font-weight: 600; }
+.sg-meta.mono { font-size: 12px; font-weight: 500; }
+
+/* ---------------------------------------------------------------- phones and tablets */
+
+@media (max-width: 959px) {
+  .sg-pick { gap: 16px; }
+  .sg-group__title { margin: 0 0 8px; text-align: center; }
+  .sg-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .sg-case {
+    width: auto; min-height: 40px; padding: 0 14px; border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--surface) 70%, transparent); font-size: 14px;
+  }
+  .sg-case__mark { display: none; }
+  .sg-case[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+  .sg-stage { min-height: 0; border-radius: 22px; }
+  .sg-scenes { padding: 28px 16px 32px; }
+  .sg-reply { margin-left: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-scene > *, .sg-scene.is-on > * { transition: opacity 150ms ease; transition-delay: 0ms; transform: none; }
+}

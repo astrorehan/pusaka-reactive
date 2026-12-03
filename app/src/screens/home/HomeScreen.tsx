@@ -12,10 +12,7 @@ import { ClosingCta, HeirBand } from './ClosingSections';
 import { OpenLinkDialog } from './OpenLinkDialog';
 import { HomeFooter } from './HomeFooter';
 import { ReactiveLoops } from './ReactiveLoops';
-import { CheatSection } from './CheatSection';
-import { SplitEngine } from './SplitEngine';
-import { SetAndForget, StallFallbacks } from './Capabilities';
-import { OnChainEvidence } from './OnChainEvidence';
+import { SafetySection } from './SafetySection';
 import './home.css';
 import './home-hero.css';
 import './home-landing.css';
@@ -70,17 +67,13 @@ export function HomeScreen() {
       </section>
 
       <SealedLetters />
-      <SplitEngine />
       <TimeScroll />
       <SubakPayout />
 
       <div className="lp-sheet">
         <StepsFrame />
-        <SetAndForget />
         <ReactiveLoops />
-        <OnChainEvidence />
-        <CheatSection />
-        <StallFallbacks />
+        <SafetySection />
         <HeirBand onOpenLink={() => setLinkOpen(true)} />
         <ClosingCta />
         <HomeFooter scene />

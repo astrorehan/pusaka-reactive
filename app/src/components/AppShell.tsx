@@ -26,7 +26,7 @@ function PhoneMenu({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () =
       <Popover id={id} open={open} onClose={() => setOpen(false)} anchorRef={trigger} align="end" label="Menu" className="phone-menu__panel">
         <nav aria-label="Main">
           <ul className="menu-list">
-            <li><NavLink to="/how-it-works" className="menu-item">How it works</NavLink></li>
+            <li><NavLink to="/docs" className="menu-item">Docs</NavLink></li>
             <li><NavLink to="/demo" className="menu-item">Demo</NavLink></li>
             <li><NavLink to="/plan" className="menu-item">Find a plan</NavLink></li>
             <li><NavLink to="/new" className="menu-item">Create a plan</NavLink></li>

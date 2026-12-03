@@ -155,7 +155,7 @@ export function StepsFrame() {
       </ol>
 
       <p className="sf-more">
-        <Link to="/how-it-works" className="home-arrowlink">Read the full explanation <ArrowRight aria-hidden /></Link>
+        <Link to="/docs" className="home-arrowlink">Read the full explanation <ArrowRight aria-hidden /></Link>
       </p>
     </section>
   );

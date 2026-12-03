@@ -16,7 +16,7 @@ Open `/plan/demo` to try the plan controls without a wallet. Simulate a token tr
 | Route | Layout | Page |
 | --- | --- | --- |
 | `/` | Marketing | Product landing page and plan link opener |
-| `/how-it-works` | Marketing | Setup, lifecycle and network details |
+| `/docs` | Workspace | How Pusaka works, then guides to plans, proof of life, claims, payouts, tokens and fees, safety and the deployed contracts |
 | `/my-plan` | Workspace | Latest plan for the connected wallet, with a creation action when there’s no plan |
 | `/new` | Workspace | Heirs, Safety & timing, and Review & fund. Add `?demo=1` for simulated creation or `?split=custom` or `?split=faraid` to choose a template. |
 | `/demo` | Workspace | Guided replay and recorded testnet transactions |

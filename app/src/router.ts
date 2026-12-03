@@ -1,4 +1,4 @@
-import { createBrowserRouter, createHashRouter, type RouteObject } from 'react-router-dom';
+import { createBrowserRouter, createHashRouter, redirect, type RouteObject } from 'react-router-dom';
 import { FirstLoad, RouteError } from './components/RouteStates';
 import { BASE } from './lib/asset';
 import { NotFoundScreen } from './screens/NotFoundScreen';
@@ -18,6 +18,8 @@ const routes: RouteObject[] = [
       { path: 'for-me', handle: { title: 'Plans for me' }, lazy: async () => ({ Component: (await import('./screens/forme/ForMeScreen')).ForMeScreen }) },
       { path: 'activity', handle: { title: 'Activity' }, lazy: async () => ({ Component: (await import('./screens/workspace/ActivityScreen')).ActivityScreen }) },
       { path: 'plan/:id/activity', handle: { title: 'Activity' }, lazy: async () => ({ Component: (await import('./screens/workspace/ActivityScreen')).ActivityScreen }) },
+      { path: 'docs/:page?', handle: { title: 'Docs' }, lazy: async () => ({ Component: (await import('./screens/docs/DocsScreen')).DocsScreen }) },
+      { path: 'how-it-works', loader: () => redirect('/docs') },
       { path: 'heir/:id/:recipient', handle: { title: 'Heir share' }, lazy: async () => ({ Component: (await import('./screens/plan/HeirScreen')).HeirScreen }) },
     ],
   },
@@ -27,7 +29,6 @@ const routes: RouteObject[] = [
     ErrorBoundary: RouteError,
     children: [
       { index: true, lazy: async () => ({ Component: (await import('./screens/home/HomeScreen')).HomeScreen }) },
-      { path: 'how-it-works', lazy: async () => ({ Component: (await import('./screens/home/HowItWorksScreen')).HowItWorksScreen }) },
       { path: '*', Component: NotFoundScreen },
     ],
   },

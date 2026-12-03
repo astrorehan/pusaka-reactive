@@ -1,81 +1,310 @@
 .ds {
-  width: min(100%, 1280px);
+  width: min(100%, 1320px);
   margin-inline: auto;
   padding: 28px var(--pw-gutter) 48px;
   display: grid;
   gap: 18px;
 }
 
-.ds-intro h1 { font-size: clamp(32px, 3.1vw, 44px); font-weight: 650; letter-spacing: -0.05em; line-height: 1.12; text-wrap: balance; }
-.ds-intro p { color: var(--text-muted); margin-top: 8px; max-width: 69ch; text-wrap: pretty; }
+.ds-intro h1 { font-size: clamp(30px, 3vw, 42px); font-weight: 650; letter-spacing: -0.05em; line-height: 1.12; text-wrap: balance; }
+.ds-intro p { color: var(--text-muted); margin-top: 8px; max-width: 76ch; text-wrap: pretty; }
 .ds .btn { border-radius: 11px; }
-
-.ds-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  margin: 0;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  list-style: none;
-}
-.ds-steps li {
-  min-height: 46px;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 6px 9px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  color: var(--text-muted);
-  font-size: var(--text-15);
-}
-.ds-steps li > span { display: grid; place-items: center; flex: none; width: 28px; aspect-ratio: 1; border-radius: 50%; background: var(--surface-2); }
-.ds-steps li[data-state='current'] { color: var(--text); border-color: var(--border); background: var(--surface-2); }
-.ds-steps li[data-state='current'] > span { color: var(--on-primary); background: var(--primary); }
-.ds-steps li[data-state='done'] > span { color: var(--accent-text); background: var(--accent-soft); }
-
-.ds-grid { display: grid; gap: 18px; min-width: 0; }
-@media (min-width: 880px) { .ds-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } }
-.ds-scene {
-  --primary: var(--pw-ledger-gold);
-  --primary-hover: var(--pw-ledger-gold-hover);
-  --on-primary: var(--pw-ledger-on-gold);
-  --text: var(--pw-ledger-text);
-  --text-muted: var(--pw-ledger-muted);
-  --focus: var(--pw-ledger-tint);
-  --surface-hover: #28384f;
-  min-width: 0;
-  padding: clamp(16px, 2.4vw, 32px);
-  border: 1px solid #34445c;
-  border-radius: var(--pw-radius);
-  color: var(--text);
-  background: var(--pw-engraving);
-}
-.ds-scene h2 { font-size: clamp(24px, 2.5vw, 32px); line-height: 1.12; font-weight: 650; letter-spacing: -0.04em; }
-.ds-stage-status { color: var(--pw-ledger-tint); font-size: var(--text-13); margin-bottom: var(--space-2); }
-.ds-stage-status:empty { display: none; }
-.ds-story { color: var(--text-muted); max-width: 39ch; margin-top: var(--space-3); }
-.ds-scene .pn-actions { margin-top: var(--space-4); }
-.ds-plan { display: grid; align-content: center; }
-.ds-plan .pn-card-head { margin: 0; }
-.ds-plan__heirs { display: flex; align-items: center; gap: var(--space-3); }
-.ds-plan__heirs ul { width: min(100%, 210px); list-style: none; margin: 0; padding: 0; }
-.ds-plan__heirs li { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-15); padding-block: 2px; }
-.ds-plan__vaults { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0 0 var(--space-2); }
-.ds-plan__vaults > div { padding: var(--space-2); border-radius: var(--radius-input); background: var(--surface-2); }
-.ds-plan__vaults dt { color: var(--text-muted); font-size: var(--text-13); }
-.ds-plan__vaults dd { font-weight: 600; margin: 0; }
 .ds-links { margin-block-start: var(--space-1); }
 
-@media (max-width: 767px) {
-  .ds { padding-block: 20px 32px; gap: 16px; }
+/* Layout: stage and log on the left, controls on the right. */
+.sim-layout { display: grid; gap: 18px; min-width: 0; }
+@media (min-width: 1080px) {
+  .sim-layout { grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: 'stage panel' 'log panel'; align-items: start; }
+  .sim-stage { grid-area: stage; }
+  .sim-panel { grid-area: panel; position: sticky; top: 16px; }
+  .sim-log { grid-area: log; }
 }
-@media (max-width: 540px) {
-  .ds-steps li { min-height: 64px; flex-direction: column; justify-content: center; gap: var(--space-1); padding: 7px 3px; text-align: center; font-size: 12px; }
-  .ds-steps li > span { width: 28px; }
-  .ds-steps li > span > svg { width: 16px; height: 16px; }
-  .ds-scene .btn--primary { width: 100%; white-space: normal; }
+
+/* The stage is always the night ledger, in both appearances. */
+.sim-stage {
+  --s-text: #fff8ec;
+  --s-muted: #b9c5d7;
+  --s-line: rgb(255 248 236 / 0.12);
+  --s-panel: rgb(255 248 236 / 0.05);
+  --s-tint: #a9e9de;
+  --s-gold: #f0c98e;
+  --s-amber: #ffc978;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  padding: clamp(14px, 2vw, 24px);
+  border: 1px solid #2d3b50;
+  border-radius: var(--pw-radius, 18px);
+  color: var(--s-text);
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgb(60 46 255 / 0.16), transparent 60%),
+    radial-gradient(60% 60% at 0% 100%, rgb(0 82 255 / 0.12), transparent 70%),
+    radial-gradient(60% 60% at 100% 100%, rgb(245 13 180 / 0.1), transparent 70%),
+    #0d1626;
+}
+
+.sim-caption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 12px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: rgb(4 8 15 / 0.35);
+}
+.sim-caption p { margin: 0; font-size: 15px; line-height: 1.35; text-wrap: pretty; }
+.sim-clock { color: var(--s-muted); font-size: 13px; white-space: nowrap; }
+.sim-status {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap;
+  color: #91e6d7; background: rgb(145 230 215 / 0.12);
+}
+.sim-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+.sim-status[data-status='review'] { color: var(--s-amber); background: rgb(255 201 120 / 0.13); }
+.sim-status[data-status='paying'], .sim-status[data-status='paid'] { color: var(--s-gold); background: rgb(240 201 142 / 0.14); }
+
+/* Three chains on one rail. */
+.sim-net {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 2vw, 28px);
+  margin-top: clamp(16px, 2.4vw, 28px);
+}
+.sim-rail {
+  position: absolute;
+  top: 22px;
+  left: calc(100% / 6);
+  right: calc(100% / 6);
+  height: 2px;
+  background: linear-gradient(90deg, #0052ff, #62d0ff 50%, #f50db4);
+  opacity: 0.55;
+  border-radius: 2px;
+}
+.sim-rail::after {
+  content: '';
+  position: absolute; inset: -1px 0;
+  background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.55) 0 6px, transparent 6px 22px);
+  mask: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+  animation: sim-rail 1.6s linear infinite;
+  opacity: 0.35;
+}
+@keyframes sim-rail { to { background-position: 22px 0; } }
+
+.sim-node { position: relative; display: grid; justify-items: center; text-align: center; min-width: 0; }
+.sim-node-mark { position: relative; z-index: 1; border-radius: 50%; box-shadow: 0 0 0 6px #0d1626; }
+.sim-node-mark .cm-badge { background: #16233a; }
+.sim-node-chain { margin-top: 8px; font-size: 13px; color: var(--s-muted); }
+.sim-node-title { font-weight: 650; font-size: 16px; letter-spacing: -0.01em; }
+.sim-node-body {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 14px 10px;
+  min-height: 236px;
+  align-content: start;
+  border: 1px solid var(--s-line);
+  border-radius: 14px;
+  background: var(--s-panel);
+}
+.sim-node[data-chain='base'] .sim-node-body { border-color: rgb(0 82 255 / 0.32); }
+.sim-node[data-chain='lasna'] .sim-node-body { border-color: rgb(98 208 255 / 0.3); }
+.sim-node[data-chain='unichain'] .sim-node-body { border-color: rgb(245 13 180 / 0.3); }
+
+.sim-vault {
+  width: min(100%, 180px);
+  display: grid;
+  gap: 1px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgb(4 8 15 / 0.45);
+  border: 1px solid var(--s-line);
+  transition: opacity 300ms ease, border-color 300ms ease;
+}
+.sim-vault span { font-size: 12px; color: var(--s-muted); }
+.sim-vault strong { font-size: 17px; font-weight: 650; }
+.sim-vault[data-paid='true'] strong { color: var(--s-gold); }
+.sim-vault[data-dim='true'] { opacity: 0.4; }
+
+/* Plan countdown. */
+.sim-ring { position: relative; width: 118px; height: 118px; }
+.sim-ring svg { width: 100%; height: 100%; overflow: visible; }
+.sim-ring-track { fill: none; stroke: rgb(255 248 236 / 0.1); stroke-width: 8; }
+.sim-ring-arc { fill: none; stroke: #2fd9a6; stroke-width: 8; stroke-linecap: round; filter: drop-shadow(0 0 6px rgb(47 217 166 / 0.6)); transition: stroke 300ms ease; }
+.sim-ring[data-tone='review'] .sim-ring-arc { stroke: var(--s-amber); filter: drop-shadow(0 0 6px rgb(255 201 120 / 0.6)); }
+.sim-ring[data-tone='done'] .sim-ring-arc { stroke: var(--s-gold); }
+.sim-ring[data-tone='due'] .sim-ring-track { stroke: rgb(255 201 120 / 0.35); animation: sim-blink 1s ease-in-out infinite; }
+.sim-ring-centre { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; }
+.sim-ring-centre strong { font-size: 30px; line-height: 1; font-weight: 600; letter-spacing: -0.03em; }
+.sim-ring-centre small { font-size: 15px; margin-left: 1px; color: var(--s-muted); }
+.sim-ring-centre span { font-size: 12px; color: var(--s-muted); }
+.sim-ring-due { color: var(--s-amber); font-size: 22px !important; }
+.sim-ring-centre .sim-ring-check { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #251b13; background: var(--s-gold); }
+@keyframes sim-blink { 50% { opacity: 0.3; } }
+
+/* Reactive cron. */
+.sim-cron { display: grid; justify-items: center; gap: 2px; }
+.sim-cron p { margin: 0; font-size: 14px; font-weight: 600; }
+.sim-cron .sim-cron-note { font-size: 12px; font-weight: 400; color: var(--s-muted); min-height: 1.4em; }
+.sim-cron[data-hot='true'] .sim-cron-note { color: var(--s-amber); font-weight: 600; }
+.sim-radar { position: relative; width: 82px; height: 82px; margin-bottom: 6px; border-radius: 50%; border: 1px solid rgb(98 208 255 / 0.25);
+  background: radial-gradient(circle, rgb(98 208 255 / 0.12), transparent 70%); }
+.sim-radar::before { content: ''; position: absolute; inset: 18px; border-radius: 50%; border: 1px solid rgb(98 208 255 / 0.2); }
+.sim-radar-core { position: absolute; inset: 34px; border-radius: 50%; background: #62d0ff; box-shadow: 0 0 14px #62d0ff; }
+.sim-radar-pulse { position: absolute; inset: 34px; border-radius: 50%; border: 2px solid #62d0ff; animation: sim-pulse 1.2s var(--ease-out, ease-out) forwards; }
+.sim-cron[data-hot='true'] .sim-radar-pulse { border-color: var(--s-amber); }
+@keyframes sim-pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(4.6); opacity: 0; } }
+.sim-watch { margin: 0; font-size: 12px; line-height: 1.35; color: var(--s-muted); max-width: 22ch; }
+
+/* Unichain vault. */
+.sim-sat { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  color: #91e6d7; background: rgb(145 230 215 / 0.1); }
+.sim-sat[data-state='pending'] { color: #c2aaff; background: rgb(194 170 255 / 0.12); }
+.sim-sat[data-state='paid'] { color: var(--s-gold); background: rgb(240 201 142 / 0.12); }
+.sim-spin { animation: sim-spin 0.9s linear infinite; }
+@keyframes sim-spin { to { transform: rotate(360deg); } }
+.sim-pledge { margin: 0; font-size: 12px; line-height: 1.35; color: var(--s-muted); max-width: 22ch; }
+.sim-pledge span { color: var(--s-text); font-weight: 600; }
+
+/* Heirs. */
+.sim-heirs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 2vw, 28px);
+  margin: clamp(18px, 2.6vw, 30px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sim-heirs li {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--s-line);
+  border-radius: 14px;
+  background: rgb(4 8 15 / 0.35);
+  transition: border-color 400ms ease, box-shadow 400ms ease, transform 400ms var(--ease-spring, ease);
+}
+.sim-heirs li.is-landing {
+  border-color: var(--heir);
+  box-shadow: 0 0 0 1px var(--heir), 0 0 26px -4px var(--heir);
+  transform: translateY(-2px);
+}
+.sim-heir-head { display: flex; align-items: center; gap: 8px; }
+.sim-heir-head strong { font-size: 15px; }
+.sim-heir-head .num { margin-left: auto; font-size: 13px; color: var(--s-muted); }
+.sim-petal { width: 12px; height: 18px; border-radius: 50%; background: var(--heir); transform: rotate(35deg); box-shadow: 0 0 10px var(--heir); }
+.sim-heirs dl { display: grid; gap: 3px; margin: 10px 0 0; }
+.sim-heirs dl > div { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; }
+.sim-heirs dt { display: inline-flex; align-items: center; gap: 5px; color: var(--s-muted); }
+.sim-heirs dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.sim-heirs dd[data-zero='true'] { color: rgb(255 248 236 / 0.35); font-weight: 400; }
+
+.sim-scale { margin: 14px 0 0; font-size: 12px; color: var(--s-muted); text-align: center; }
+.sim-caption .btn { height: 34px; padding-inline: 12px; font-size: 14px; }
+
+/* Packets and coins. */
+.sim-flights { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.sim-flight { position: absolute; left: 0; top: 0; will-change: transform; }
+.sim-flight-dot {
+  position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--tone); box-shadow: 0 0 0 3px rgb(13 22 38 / 0.9), 0 0 18px 4px var(--tone);
+}
+.sim-flight--coin .sim-flight-dot { left: -6px; top: -6px; width: 12px; height: 12px; box-shadow: 0 0 14px 3px var(--tone); }
+.sim-flight-label {
+  position: absolute; left: 0; top: -34px; transform: translateX(-50%);
+  padding: 3px 8px; border-radius: 999px; white-space: nowrap;
+  font: 600 12px/1.3 var(--font-mono); color: #0d1626; background: var(--tone);
+  box-shadow: 0 4px 14px -4px var(--tone);
+}
+
+/* Controls. */
+.sim-panel { display: grid; gap: 12px; min-width: 0; }
+.sim-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--pw-radius, 18px);
+  background: var(--surface);
+}
+.sim-card h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; }
+.sim-hint { display: block; margin-top: 4px; color: var(--text-muted); font-size: 13px; line-height: 1.4; }
+.sim-actions { display: grid; gap: 8px; margin-top: 12px; }
+.sim-actions .btn { justify-content: flex-start; }
+.sim-veto { animation: sim-glow 1.4s ease-in-out infinite; }
+@keyframes sim-glow { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 30%, transparent); } }
+
+.sim-playback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; }
+.sim-seg { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--surface-2); }
+.sim-seg button {
+  min-width: 42px; height: 34px; padding: 0 10px; border: 0; border-radius: 8px;
+  font: inherit; font-weight: 600; font-size: 14px; color: var(--text-muted); background: transparent; cursor: pointer;
+}
+.sim-seg button[aria-pressed='true'] { color: var(--text); background: var(--surface); box-shadow: var(--shadow); }
+
+.sim-contacts { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.sim-contacts button {
+  width: 100%; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 10px;
+  border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text);
+  font: inherit; font-size: 14px; cursor: pointer; text-align: left;
+}
+.sim-contacts button:hover:not(:disabled) { background: var(--surface-hover); }
+.sim-contacts button:disabled { cursor: default; opacity: 0.55; }
+.sim-contacts button[aria-pressed='true'] { opacity: 1; border-color: var(--accent-text); background: var(--accent-soft); }
+.sim-contacts small { margin-left: auto; color: var(--text-muted); font-size: 13px; }
+.sim-contacts button[aria-pressed='true'] small { color: var(--accent-text); font-weight: 600; }
+.sim-contact-dot { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-2); }
+.sim-contacts button[aria-pressed='true'] .sim-contact-dot { color: var(--on-primary); background: var(--accent-text); }
+.sim-quorum { margin-top: 8px; font-size: 13px; color: var(--text-muted); text-align: right; }
+
+/* Event log. */
+.sim-log-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.sim-log ol { display: grid; margin: 10px 0 0; padding: 0; list-style: none; max-height: 360px; overflow-y: auto; }
+.sim-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 4px 12px;
+  padding: 10px 2px;
+  border-top: 1px solid var(--border);
+  animation: sim-in 320ms var(--ease-out, ease-out);
+}
+.sim-entry:first-child { border-top: 0; }
+.sim-entry p { margin: 0; }
+.sim-entry code { font: 600 13px/1.4 var(--font-mono); }
+.sim-entry-chain { margin-left: 8px; font-size: 12px; color: var(--text-muted); }
+.sim-entry-note { font-size: 13px; color: var(--text-muted); line-height: 1.4; }
+.sim-entry-time { font-size: 12px; color: var(--text-muted); padding-top: 2px; }
+.sim-entry-proof { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--accent-text); white-space: nowrap; padding-top: 1px; min-width: 56px; }
+@keyframes sim-in { from { opacity: 0; transform: translateY(-6px); } }
+
+@media (max-width: 720px) {
+  .ds { padding-block: 20px 32px; gap: 16px; }
+  .sim-caption { grid-template-columns: auto auto; }
+  .sim-caption p { grid-column: 1 / -1; grid-row: 2; font-size: 14px; }
+  .sim-clock { justify-self: end; }
+  .sim-node-title { font-size: 13px; }
+  .sim-node-chain { font-size: 11px; }
+  .sim-node-body { padding: 10px 4px; min-height: 200px; gap: 8px; }
+  .sim-ring { width: 84px; height: 84px; }
+  .sim-ring-centre strong { font-size: 22px; }
+  .sim-ring-centre span { font-size: 10px; }
+  .sim-radar { width: 64px; height: 64px; }
+  .sim-radar::before { inset: 14px; }
+  .sim-radar-core, .sim-radar-pulse { inset: 26px; }
+  .sim-vault { padding: 6px; }
+  .sim-vault strong { font-size: 13px; }
+  .sim-watch, .sim-pledge { font-size: 11px; }
+  .sim-sat { font-size: 10px; padding: 3px 6px; text-align: left; }
+  .sim-heirs li { padding: 8px; }
+  .sim-heirs dl > div { flex-direction: column; gap: 0; font-size: 12px; }
+  .sim-flight-label { font-size: 10px; top: -28px; }
+  .sim-entry { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .sim-entry-time { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sim-rail::after, .sim-radar-pulse, .sim-spin, .sim-veto, .sim-ring[data-tone='due'] .sim-ring-track { animation: none; }
+  .sim-entry { animation: none; }
 }

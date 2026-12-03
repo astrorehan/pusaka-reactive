@@ -6,6 +6,7 @@ import { Blueprint } from './Blueprint';
 import { idFromHash } from './chapters';
 import { Contents } from './Contents';
 import { LoopExplorer } from './LoopExplorer';
+import { PlanAnatomy } from './PlanAnatomy';
 import { Reader } from './Reader';
 import { StoryLine } from './StoryLine';
 import './docs.css';
@@ -62,6 +63,7 @@ export function DocsScreen() {
         </div>
         <StoryLine />
         <Contents />
+        <PlanAnatomy />
         <Blueprint />
         <Reader />
       </div>

@@ -3,6 +3,7 @@ import type { Address, Hash } from 'viem';
 import { callbackProxies } from '../../lib/pusaka/chains';
 import { recordedLoops, recordedPlan } from '../../lib/pusaka/recordedDemo';
 import type { LoopKind, Network } from '../../lib/pusaka/types';
+import { EMPTY_FAMILY, faraid, type Family } from '../create/faraid';
 
 export interface DeployedContract { name: string; chain: Network; address: Address; note: string }
 
@@ -56,4 +57,23 @@ export const PAYOUT_GAP = recordedLoops.satellite.callback.timestamp - recordedL
 export function loopSeconds(loop: LoopKind) {
   const trace = recordedLoops[loop];
   return trace.callback.timestamp - trace.origin.timestamp;
+}
+
+/** The recorded plan's family: a wife, a son, a daughter and the mother, under faraid, after a 10% bequest. */
+export const RECORDED_FAMILY: Family = { ...EMPTY_FAMILY, spouse: 'wife', wives: 1, mother: true, sons: 1, daughters: 1 };
+export const RECORDED_BEQUEST = 0.1;
+
+export interface SplitPart { label: string; share: number }
+
+/** Each heir's part of the whole estate in the recorded run, worked out by the same faraid code the wizard uses. */
+export function recordedSplit(): SplitPart[] {
+  const result = faraid(RECORDED_FAMILY);
+  if (!result.ok) return [];
+  const total = Number(result.total);
+  return result.heirs.map((heir) => ({ label: heir.label, share: (Number(heir.share) / total) * (1 - RECORDED_BEQUEST) }));
+}
+
+/** "42.5%", with no trailing zeros. */
+export function percent(share: number) {
+  return `${Number((share * 100).toFixed(2))}%`;
 }

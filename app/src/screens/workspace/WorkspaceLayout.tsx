@@ -9,13 +9,12 @@ import { WalletButton } from '../../components/WalletButton';
 import { useMedia } from '../../components/useMedia';
 import { REPO_URL } from '../../lib/links';
 import { activityPath } from '../../lib/pusaka/paths';
-import { getTheme } from '../../lib/theme';
+import { useTheme } from '../../lib/useTheme';
 import './workspace-theme.css';
 import './workspace-layout.css';
 import './workspace.css';
 
 const FOLD_KEY = 'pusaka.workspace.folded';
-const THEME_KEY = 'pusaka.workspace.theme';
 const WORKSPACE_HOME = '/my-plan';
 const NAVIGATION = [
   { path: WORKSPACE_HOME, title: 'My plan', short: 'My plan', icon: ShieldCheck },
@@ -33,12 +32,6 @@ function preference(key: string) {
 function remember(key: string, value: string) {
   try { localStorage.setItem(key, value); }
   catch { /* The workspace can use the choice for this visit. */ }
-}
-
-function readTheme(): 'light' | 'dark' {
-  const saved = preference(THEME_KEY);
-  if (saved === 'light' || saved === 'dark') return saved;
-  return getTheme() === 'light' ? 'light' : 'dark';
 }
 
 function WorkspaceLinks({ current, activity, dock = false, onNavigate }: {
@@ -128,7 +121,7 @@ export function WorkspaceLayout({ children, latestPlan }: { children: ReactNode;
   const current = title === 'Activity' ? '/activity'
     : plan && latestPlan?.toLowerCase() === plan.toLowerCase() ? WORKSPACE_HOME : path;
   const desktop = useMedia('(min-width: 1280px)');
-  const [theme, setTheme] = useState(readTheme);
+  const { dark, toggle } = useTheme();
   const [folded, setFolded] = useState(() => preference(FOLD_KEY) === '1');
   const [drawerKey, setDrawerKey] = useState<string | null>(null);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -160,16 +153,10 @@ export function WorkspaceLayout({ children, latestPlan }: { children: ReactNode;
 
   function closeDrawer() { setDrawerKey(null); }
 
-  function toggleAppearance() {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    remember(THEME_KEY, next);
-  }
-
-  const sidebarProps = { current, activity, desktop, dark: theme === 'dark', onAppearance: toggleAppearance };
+  const sidebarProps = { current, activity, desktop, dark, onAppearance: toggle };
 
   return (
-    <div className={`pw-app${rail ? ' pw-app--rail' : ''}`} data-workspace-theme={theme}>
+    <div className={`pw-app${rail ? ' pw-app--rail' : ''}`}>
       <a className="skip-link" href="#workspace-main" onClick={(event) => {
         event.preventDefault();
         main.current?.focus({ preventScroll: true });

@@ -76,20 +76,22 @@
 
 @media (min-width: 768px) { :root { --gutter: 24px; } }
 
-/* Dark values, applied by system preference unless the toggle forces light, or forced by the toggle. */
+/* Dark values: the device setting unless the toggle forces light, or forced by the toggle. One dark palette for
+   the landing, the workspace and the demo. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --hero-studio: #171B28;
     --hero-stone: #343747;
     color-scheme: dark;
-    --bg: #0E1222; --surface: #161B2C; --surface-2: #1E2438; --surface-hover: #1B2133;
-    --border: #2C3349; --border-strong: #3A4260;
-    --text: #FFF8EC; --text-muted: #9AA0B4;
-    --primary: #FFF8EC; --primary-hover: #EDE5D7; --on-primary: #0E1222;
-    --gold: #E3CA8E; --accent-text: #2FD9A6; --accent-soft: #0F2E2A;
-    --danger: #F97066; --danger-soft: #3A1A1C; --warning: #FB923C; --warning-soft: #3A2414;
-    --focus: #2FD9A6; --scrim: rgba(0, 0, 0, 0.6);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
+    /* One dark palette for the landing, the workspace and the demo: navy ground, gold actions. */
+    --bg: #0c1320; --surface: #121d2e; --surface-2: #1c2a3f; --surface-hover: #223149;
+    --border: #2d3b50; --border-strong: #51637e;
+    --text: #fff8ef; --text-muted: #b9c5d7;
+    --primary: #f0c98e; --primary-hover: #ffddaa; --on-primary: #251b13;
+    --gold: #f0c98e; --accent-text: #91e6d7; --accent-soft: #183c3b;
+    --danger: #ffb0ae; --danger-soft: #492c38; --warning: #ffe0ad; --warning-soft: #3b2d21;
+    --focus: #91e6d7; --scrim: rgb(4 8 15 / 0.72);
+    --shadow: 0 18px 44px rgb(4 8 15 / 0.35);
     --glass-bg: rgba(24, 30, 50, 0.68);
     --glass-bg-strong: rgba(22, 27, 44, 0.88);
     --glass-border: rgba(255, 248, 236, 0.12);
@@ -99,21 +101,22 @@
     --glass-shadow: 0 22px 48px -16px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.25);
     --stage-wash: linear-gradient(145deg, #171D31 0%, #1C233A 55%, #232B45 100%);
     --night-bg: #080B16;
-    --heir-1: #60A5FA; --heir-2: #A78BFA; --heir-3: #22D3EE; --heir-4: #F472B6; --heir-5: #A3E635;
+    --heir-1: #81b8ff; --heir-2: #c2aaff; --heir-3: #8ee3d4; --heir-4: #ffb2d3; --heir-5: #e7cc91;
   }
 }
 :root[data-theme='dark'] {
   --hero-studio: #171B28;
   --hero-stone: #343747;
   color-scheme: dark;
-  --bg: #0E1222; --surface: #161B2C; --surface-2: #1E2438; --surface-hover: #1B2133;
-  --border: #2C3349; --border-strong: #3A4260;
-  --text: #FFF8EC; --text-muted: #9AA0B4;
-  --primary: #FFF8EC; --primary-hover: #EDE5D7; --on-primary: #0E1222;
-  --gold: #E3CA8E; --accent-text: #2FD9A6; --accent-soft: #0F2E2A;
-  --danger: #F97066; --danger-soft: #3A1A1C; --warning: #FB923C; --warning-soft: #3A2414;
-  --focus: #2FD9A6; --scrim: rgba(0, 0, 0, 0.6);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.3);
+  /* One dark palette for the landing, the workspace and the demo: navy ground, gold actions. */
+  --bg: #0c1320; --surface: #121d2e; --surface-2: #1c2a3f; --surface-hover: #223149;
+  --border: #2d3b50; --border-strong: #51637e;
+  --text: #fff8ef; --text-muted: #b9c5d7;
+  --primary: #f0c98e; --primary-hover: #ffddaa; --on-primary: #251b13;
+  --gold: #f0c98e; --accent-text: #91e6d7; --accent-soft: #183c3b;
+  --danger: #ffb0ae; --danger-soft: #492c38; --warning: #ffe0ad; --warning-soft: #3b2d21;
+  --focus: #91e6d7; --scrim: rgb(4 8 15 / 0.72);
+  --shadow: 0 18px 44px rgb(4 8 15 / 0.35);
   --glass-bg: rgba(24, 30, 50, 0.68);
   --glass-bg-strong: rgba(22, 27, 44, 0.88);
   --glass-border: rgba(255, 248, 236, 0.12);
@@ -123,5 +126,5 @@
   --glass-shadow: 0 22px 48px -16px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.25);
   --stage-wash: linear-gradient(145deg, #171D31 0%, #1C233A 55%, #232B45 100%);
   --night-bg: #080B16;
-  --heir-1: #60A5FA; --heir-2: #A78BFA; --heir-3: #22D3EE; --heir-4: #F472B6; --heir-5: #A3E635;
+  --heir-1: #81b8ff; --heir-2: #c2aaff; --heir-3: #8ee3d4; --heir-4: #ffb2d3; --heir-5: #e7cc91;
 }

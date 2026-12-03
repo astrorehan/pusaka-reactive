@@ -8,13 +8,8 @@
   }
 }
 
-:root[data-theme='dark'],
-.pw-app[data-workspace-theme='dark'] {
+:root[data-theme='dark'] {
   --cm-reactive-bolt: #fff8ec;
-}
-
-.pw-app[data-workspace-theme='light'] {
-  --cm-reactive-bolt: #141f34;
 }
 
 .cm-badge {

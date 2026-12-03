@@ -29,6 +29,8 @@
   --s-tint: #a9e9de;
   --s-gold: #f0c98e;
   --s-amber: #ffc978;
+  /* Heir colours tuned for the night stage, in both appearances. */
+  --heir-1: #81b8ff; --heir-2: #c2aaff; --heir-3: #8ee3d4; --heir-4: #ffb2d3; --heir-5: #e7cc91;
   position: relative;
   min-width: 0;
   overflow: hidden;

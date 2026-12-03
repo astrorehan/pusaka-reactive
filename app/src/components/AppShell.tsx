@@ -4,25 +4,12 @@ import { ExternalLink, Menu, Moon, Sun, X } from 'lucide-react';
 import { Logo } from './Logo';
 import { Popover } from './Popover';
 import { Scrollbar } from './Scrollbar';
-import { useMedia } from './useMedia';
 import { DockNav } from './DockNav';
 import { WalletButton } from './WalletButton';
 import { usePillFx } from './pillFx';
 import { REPO_URL } from '../lib/links';
-import { applyTheme, getTheme, type Theme } from '../lib/theme';
+import { useTheme } from '../lib/useTheme';
 import './shell.css';
-
-function useThemeState() {
-  const [theme, setTheme] = useState<Theme>(getTheme());
-  const systemDark = useMedia('(prefers-color-scheme: dark)');
-  const dark = theme === 'dark' || (theme === 'system' && systemDark);
-  function toggle() {
-    const next: Theme = dark ? 'light' : 'dark';
-    applyTheme(next);
-    setTheme(next);
-  }
-  return { dark, toggle };
-}
 
 function PhoneMenu({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
   const [open, setOpen] = useState(false);
@@ -58,7 +45,7 @@ function PhoneMenu({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () =
 
 export function AppShell() {
   const location = useLocation();
-  const { dark, toggle } = useThemeState();
+  const { dark, toggle } = useTheme();
   const shellRef = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const headerSlot = useRef<HTMLDivElement>(null);

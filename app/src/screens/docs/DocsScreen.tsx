@@ -1,26 +1,42 @@
-import { useEffect, type ComponentType } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { HomeFooter } from '../home/HomeFooter';
-import { ClaimsPage, ContractsPage, CreatePlanPage, PayoutsPage, ProofOfLifePage, SafetyPage, TokensFeesPage } from './GuidePages';
-import { OverviewPage } from './OverviewPage';
-import '../plan/plan.css';
+import { idFromHash } from './chapters';
+import { Reader } from './Reader';
 import './docs.css';
 
-// One page for all the docs. Each topic keeps its old slug as an anchor, so /docs/:page can redirect here.
-const PARTS: { id: string; Page: ComponentType }[] = [
-  { id: 'overview', Page: OverviewPage },
-  { id: 'create-a-plan', Page: CreatePlanPage },
-  { id: 'proof-of-life', Page: ProofOfLifePage },
-  { id: 'claims-and-review', Page: ClaimsPage },
-  { id: 'payouts', Page: PayoutsPage },
-  { id: 'deposit-or-pledge', Page: TokensFeesPage },
-  { id: 'safety-by-design', Page: SafetyPage },
-  { id: 'deployed-contracts', Page: ContractsPage },
-];
+/**
+ * The router's ScrollRestoration scrolls to the hash as the page renders. Fonts can still move the target a little
+ * after that, so keep it in place for a moment, unless the router restored an older scroll position instead or the
+ * reader has started scrolling.
+ */
+function useHashSettle() {
+  const { hash, key } = useLocation();
+  useEffect(() => {
+    const id = idFromHash(hash);
+    const target = id ? document.getElementById(id) : null;
+    if (!target) return;
+    const offset = () => target.getBoundingClientRect().top - (parseFloat(getComputedStyle(target).scrollMarginTop) || 0);
+    if (Math.abs(offset()) > 4) return;
+    let live = true;
+    const settle = () => { if (live && Math.abs(offset()) > 2) target.scrollIntoView(); };
+    const stop = () => { live = false; };
+    document.fonts?.ready.then(() => requestAnimationFrame(settle));
+    const timers = [250, 800].map((ms) => window.setTimeout(settle, ms));
+    const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+    events.forEach((name) => window.addEventListener(name, stop, { passive: true }));
+    return () => {
+      stop();
+      timers.forEach((timer) => window.clearTimeout(timer));
+      events.forEach((name) => window.removeEventListener(name, stop));
+    };
+  }, [hash, key]);
+}
 
 export function DocsScreen() {
   useEffect(() => { document.title = 'Docs · Pusaka'; }, []);
+  useHashSettle();
 
   return (
     <>
@@ -37,11 +53,7 @@ export function DocsScreen() {
             <Link className="docs-quicklink" to="/demo">New here? Watch the live demo <ArrowRight aria-hidden /></Link>
           </div>
         </header>
-        {PARTS.map(({ id, Page }) => (
-          <section key={id} id={id} className="dx-body">
-            <Page />
-          </section>
-        ))}
+        <Reader />
       </div>
       <HomeFooter />
     </>

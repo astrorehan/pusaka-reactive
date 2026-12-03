@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { HomeFooter } from '../home/HomeFooter';
 import { idFromHash } from './chapters';
+import { LoopExplorer } from './LoopExplorer';
 import { Reader } from './Reader';
 import './docs.css';
 
@@ -41,18 +42,21 @@ export function DocsScreen() {
   return (
     <>
       <div className="docs enter">
-        <header className="docs-hero" aria-labelledby="docs-title">
-          <p className="docs-kicker">/ Pusaka · the docs</p>
-          <h1 className="docs-display" id="docs-title">Set it up once. Reactive does the rest.</h1>
-          <div className="docs-hero__bar">
-            <p className="docs-lead">
-              You sign one transaction on Base. Reactive watches your wallet on Base and Unichain, opens a claim if you go
-              quiet, and pays your heirs on both chains. Pick a loop below to see which chain starts it, what Reactive
-              does, and what the plan checks.
-            </p>
-            <Link className="docs-quicklink" to="/demo">New here? Watch the live demo <ArrowRight aria-hidden /></Link>
-          </div>
-        </header>
+        <div className="docs-top">
+          <header className="docs-hero" aria-labelledby="docs-title">
+            <p className="docs-kicker">/ Pusaka · the docs</p>
+            <h1 className="docs-display" id="docs-title">Set it up once. Reactive does the rest.</h1>
+            <div className="docs-hero__bar">
+              <p className="docs-lead">
+                You sign one transaction on Base. Reactive watches your wallet on Base and Unichain, opens a claim if you
+                go quiet, and pays your heirs on both chains. Pick a loop below to see which chain starts it, what
+                Reactive does, and what the plan checks.
+              </p>
+              <Link className="docs-quicklink" to="/demo">New here? Watch the live demo <ArrowRight aria-hidden /></Link>
+            </div>
+          </header>
+          <LoopExplorer />
+        </div>
         <Reader />
       </div>
       <HomeFooter />

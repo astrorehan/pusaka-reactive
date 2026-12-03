@@ -18,6 +18,15 @@ abstract contract CallbackVault is AbstractCallback, ReentrancyGuard {
 
     uint256 private constant DEFER_GAS_PER_RECIPIENT = 30_000;
     uint256 private constant PUSH_GAS_RESERVE = 75_000;
+    uint256 private constant COLLECT_GAS = 120_000;
+
+    struct Params {
+        address owner;
+        address reactiveSender;
+        bytes32 planId;
+        SharesLib.Distribution split;
+        address[] tokens;
+    }
 
     address public immutable owner;
     bytes32 public immutable planId;
@@ -29,6 +38,7 @@ abstract contract CallbackVault is AbstractCallback, ReentrancyGuard {
 
     event AssetPaid(address indexed token, address indexed recipient, uint256 amount, bool deferred);
     event DeferredWithdrawn(address indexed token, address indexed recipient, address indexed to, uint256 amount);
+    event OwnerAssetsCollected(address indexed token, uint256 amount);
 
     error NotOwner();
     error NotSelf();
@@ -43,35 +53,48 @@ abstract contract CallbackVault is AbstractCallback, ReentrancyGuard {
         _;
     }
 
-    constructor(
-        address proxy,
-        address reactiveSender,
-        address owner_,
-        bytes32 planId_,
-        SharesLib.Distribution memory split,
-        address[] memory tokens
-    ) AbstractCallback(IPayable(payable(proxy)), reactiveSender) {
-        if (owner_ == address(0) || reactiveSender == address(0)) revert InvalidAddress();
-        owner = owner_;
-        planId = planId_;
-        distributionHash = SharesLib.commitment(split);
-        _distribution = split;
-        _tokens = tokens;
+    constructor(address proxy, Params memory params) AbstractCallback(IPayable(payable(proxy)), params.reactiveSender) {
+        if (params.owner == address(0) || params.reactiveSender == address(0)) revert InvalidAddress();
+        owner = params.owner;
+        planId = params.planId;
+        distributionHash = SharesLib.commitment(params.split);
+        _distribution = params.split;
+        _tokens = params.tokens;
     }
 
+    /// @notice A deposit from the owner also counts as proof of life.
     receive() external payable override {
         if (!_acceptsDeposits()) revert VaultClosed();
+        if (msg.sender == owner) _onOwnerActivity();
     }
 
     function depositToken(address token, uint256 amount) external nonReentrant {
         if (!_acceptsDeposits()) revert VaultClosed();
         if (token == address(0) || !_supports(token)) revert AssetNotAllowed();
         IERC20(token).safeTransferFrom(msg.sender, address(this), amount);
+        if (msg.sender == owner) _onOwnerActivity();
     }
 
     /// @notice Sends fee funding directly to this vault's reserves at the callback proxy.
-    function fundCallbacks() external payable {
+    function fundCallbacks() public payable {
         ICallbackReserves(address(_SERVICE_PROVIDER)).depositTo{value: msg.value}(address(this));
+        if (msg.sender == owner && _acceptsDeposits()) _onOwnerActivity();
+    }
+
+    /// @notice Tokens the payout can collect from the owner's own wallet: the smaller of allowance and balance.
+    /// @dev The owner keeps these tokens and can spend them or revoke the allowance at any time.
+    function pledged(address token) public view returns (uint256) {
+        if (token == address(0) || !_supports(token)) return 0;
+        uint256 allowance = IERC20(token).allowance(owner, address(this));
+        uint256 balance = IERC20(token).balanceOf(owner);
+        return allowance < balance ? allowance : balance;
+    }
+
+    /// @dev Isolates the collection so a revoked allowance or a failing token cannot block the payout.
+    function collectFromOwner(address token) external returns (uint256 amount) {
+        if (msg.sender != address(this)) revert NotSelf();
+        amount = pledged(token);
+        if (amount != 0) IERC20(token).safeTransferFrom(owner, address(this), amount);
     }
 
     function coverDebt() external {
@@ -112,6 +135,9 @@ abstract contract CallbackVault is AbstractCallback, ReentrancyGuard {
 
     function _acceptsDeposits() internal view virtual returns (bool);
 
+    /// @dev Called when the owner deposits or funds fees, as a sign of life.
+    function _onOwnerActivity() internal virtual;
+
     function _supports(address token) internal view returns (bool) {
         if (token == address(0)) return true;
         for (uint256 i; i < _tokens.length; ++i) {
@@ -136,8 +162,18 @@ abstract contract CallbackVault is AbstractCallback, ReentrancyGuard {
         _distributeAsset(split, address(0), address(this).balance, tokenCount * recipients);
         for (uint256 i; i < tokenCount; ++i) {
             address token = _tokens[i];
-            _distributeAsset(split, token, IERC20(token).balanceOf(address(this)), (tokenCount - i - 1) * recipients);
+            uint256 later = (tokenCount - i - 1) * recipients;
+            _collect(token, (later + recipients) * DEFER_GAS_PER_RECIPIENT + PUSH_GAS_RESERVE);
+            _distributeAsset(split, token, IERC20(token).balanceOf(address(this)), later);
         }
+    }
+
+    /// @dev Pulls the owner's pledged wallet balance into the vault right before it is split.
+    function _collect(address token, uint256 keep) private {
+        if (gasleft() < keep + COLLECT_GAS) return;
+        try this.collectFromOwner{gas: COLLECT_GAS}(token) returns (uint256 amount) {
+            if (amount != 0) emit OwnerAssetsCollected(token, amount);
+        } catch {}
     }
 
     function _distributeAsset(
@@ -169,7 +205,8 @@ abstract contract CallbackVault is AbstractCallback, ReentrancyGuard {
             (bool sent,) = payable(recipient).call{value: amount, gas: 20_000}("");
             return sent;
         }
-        try this.pushToken{gas: 55_000}(token, recipient, amount) {
+        // USDC-style proxied tokens need more than 55k gas when the recipient has no balance yet.
+        try this.pushToken{gas: 80_000}(token, recipient, amount) {
             return true;
         } catch {
             return false;

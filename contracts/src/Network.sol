@@ -12,6 +12,7 @@ library Network {
 
     uint256 internal constant CRON_FAST = uint256(keccak256("Cron100(uint256)"));
     uint256 internal constant CRON_SLOW = uint256(keccak256("Cron1000(uint256)"));
+    uint256 internal constant CRON_IDLE = uint256(keccak256("Cron10000(uint256)"));
     uint256 internal constant MAX_ASSET_TOKENS = 2;
 
     error InvalidTokens();
@@ -30,10 +31,18 @@ library Network {
     }
 
     function validateAssets(address[3] memory allowlist, address[] memory assets) internal view {
+        validateListed(allowlist, assets);
+        for (uint256 i; i < assets.length; ++i) {
+            if (assets[i].code.length == 0) revert InvalidTokens();
+        }
+    }
+
+    /// @dev Allowlist checks only, for tokens that live on another chain.
+    function validateListed(address[3] memory allowlist, address[] memory assets) internal pure {
         if (assets.length > MAX_ASSET_TOKENS) revert InvalidTokens();
         for (uint256 i; i < assets.length; ++i) {
             address token = assets[i];
-            if (!allowed(allowlist, token) || token.code.length == 0) revert InvalidTokens();
+            if (!allowed(allowlist, token)) revert InvalidTokens();
             for (uint256 j; j < i; ++j) {
                 if (token == assets[j]) revert InvalidTokens();
             }
@@ -42,5 +51,19 @@ library Network {
 
     function planId(address owner, bytes32 salt) internal pure returns (bytes32) {
         return keccak256(abi.encode(owner, salt));
+    }
+
+    /// @dev The vault's CREATE2 salt binds the plan, its split and its tokens, so a vault at the expected address
+    /// always pays out the split committed on Base.
+    function satelliteSalt(bytes32 planId_, bytes32 distributionHash, address[] memory tokens)
+        internal
+        pure
+        returns (bytes32)
+    {
+        return keccak256(abi.encode(planId_, distributionHash, tokens));
+    }
+
+    function create2Address(address deployer, bytes32 salt, bytes32 initCodeHash) internal pure returns (address) {
+        return address(uint160(uint256(keccak256(abi.encodePacked(bytes1(0xff), deployer, salt, initCodeHash)))));
     }
 }

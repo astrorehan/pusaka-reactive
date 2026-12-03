@@ -6,13 +6,20 @@ import {FaraidLib} from "@faraid/FaraidLib.sol";
 import {EstateLib} from "@faraid/EstateLib.sol";
 import {SharesLib} from "../src/SharesLib.sol";
 import {PusakaRegistry} from "../src/PusakaRegistry.sol";
+import {PlanDeployer} from "../src/PlanDeployer.sol";
 
 contract SharesTest is Test {
     PusakaRegistry private registry;
 
     function setUp() public {
-        registry =
-            new PusakaRegistry(address(1), [address(0), address(0), address(0)], [address(0), address(0), address(0)]);
+        registry = new PusakaRegistry(
+            address(1),
+            new PlanDeployer(),
+            address(2),
+            bytes32(uint256(3)),
+            [address(0), address(0), address(0)],
+            [address(0), address(0), address(0)]
+        );
     }
 
     function test_EqualUsesExactFractionsAndRoundsToLast() public view {

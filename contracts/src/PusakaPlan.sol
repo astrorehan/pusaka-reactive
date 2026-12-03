@@ -74,7 +74,10 @@ contract PusakaPlan is CallbackVault {
         address satellite_,
         Config memory config,
         SharesLib.Distribution memory split
-    ) payable CallbackVault(Network.BASE_PROXY, reactiveSender, owner_, planId_, split, config.tokens) {
+    )
+        payable
+        CallbackVault(Network.BASE_PROXY, CallbackVault.Params(owner_, reactiveSender, planId_, split, config.tokens))
+    {
         if (config.inactivityPeriod == 0 || config.reviewPeriod == 0) revert InvalidPeriods();
         for (uint256 i; i < config.witnesses.length; ++i) {
             if (config.witnesses[i] == address(0) || config.witnesses[i] == owner_) revert InvalidWitnesses();
@@ -253,6 +256,14 @@ contract PusakaPlan is CallbackVault {
 
     function _acceptsDeposits() internal view override returns (bool) {
         return _summary.status == Status.Active || _summary.status == Status.Triggered;
+    }
+
+    /// @dev An owner deposit works like a check-in, including stopping a claim under review.
+    function _onOwnerActivity() internal override {
+        Status current = _summary.status;
+        if (current == Status.Active || (current == Status.Triggered && block.timestamp < _summary.reviewEndsAt)) {
+            _recordHeartbeat(0, bytes32(0));
+        }
     }
 
     function _endTime(uint64 start, uint64 period) private pure returns (uint64) {

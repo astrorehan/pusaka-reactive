@@ -7,27 +7,36 @@ import {Heap} from "@openzeppelin/contracts/utils/structs/Heap.sol";
 import {Network} from "./Network.sol";
 import {PusakaPlan} from "./PusakaPlan.sol";
 import {PusakaRegistry} from "./PusakaRegistry.sol";
+import {SatelliteFactory} from "./SatelliteFactory.sol";
 import {SatelliteVault} from "./SatelliteVault.sol";
 
 contract PusakaReactive is AbstractReactive {
     using Heap for Heap.Uint256Heap;
 
-    uint64 public constant HEARTBEAT_INTERVAL = 1 minutes;
+    /// @notice Heartbeat callbacks are spaced by 1/20 of the plan's waiting time, between these bounds.
+    uint64 public constant MIN_HEARTBEAT_INTERVAL = 1 minutes;
+    uint64 public constant MAX_HEARTBEAT_INTERVAL = 1 days;
+    /// @dev Cron100 (~2 min) near a due action, Cron1000 (~18 min) within hours, Cron10000 (~3 h) otherwise.
     uint64 private constant FAST_WINDOW = 20 minutes;
+    uint64 private constant SLOW_WINDOW = 8 hours;
     uint64 private constant RETRY_DELAY = 2 minutes;
     uint64 private constant CALLBACK_GAS = 1_000_000;
-    uint64 private constant PAYOUT_GAS = 1_750_000;
+    uint64 private constant PAYOUT_GAS = 2_000_000;
+    /// @dev A 12-heir vault takes about 2.5M gas to create on Unichain Sepolia; fees follow gas used.
+    uint64 private constant SATELLITE_GAS = 4_000_000;
     uint256 private constant SUBSCRIPTION_GAS = 45_000;
     uint256 private constant REQUEST_GAS = 75_000;
     uint256 private constant CRON_WORK_LIMIT = 3;
 
     uint256 private immutable REGISTERED = uint256(PusakaRegistry.PlanRegistered.selector);
+    uint256 private immutable SATELLITE_REQUESTED = uint256(PusakaRegistry.SatelliteRequested.selector);
     uint256 private immutable HEARTBEAT = uint256(PusakaPlan.Heartbeat.selector);
     uint256 private immutable OPENED = uint256(PusakaPlan.ClaimOpened.selector);
     uint256 private immutable DISTRIBUTED = uint256(PusakaPlan.Distributed.selector);
     uint256 private immutable CANCELLED = uint256(PusakaPlan.PlanCancelled.selector);
     uint256 private immutable SYNCED = uint256(PusakaPlan.PlanSynced.selector);
     uint256 private immutable WITHDRAWAL = uint256(PusakaPlan.SatelliteWithdrawalRequested.selector);
+    uint256 private immutable OWNER_ACTIVE = uint256(SatelliteVault.OwnerActive.selector);
     uint256 private constant TRANSFER = uint256(keccak256("Transfer(address,address,uint256)"));
 
     struct Watch {
@@ -67,10 +76,12 @@ contract PusakaReactive is AbstractReactive {
 
     address public immutable owner;
     address public registry;
+    address public satelliteFactory;
     uint256 public activeCron;
     uint256 public livePlans;
     mapping(address plan => Watch) public watches;
     mapping(address account => address) public watchedPlan;
+    mapping(bytes32 planId => address) public planById;
 
     address[3] private _baseTokens;
     address[3] private _unichainTokens;
@@ -81,7 +92,7 @@ contract PusakaReactive is AbstractReactive {
     mapping(address => mapping(uint64 => bool)) private _withdrawalQueued;
     Heap.Uint256Heap private _queue;
 
-    event RegistryBound(address indexed registry);
+    event RegistryBound(address indexed registry, address indexed satelliteFactory);
     event CronChanged(uint256 indexed topic);
     event CallbackQueued(address indexed plan, address indexed recipient, bytes4 indexed selector, uint256 chainId);
     event CallbackRequestFailed(address indexed plan, address indexed recipient, bytes4 indexed selector);
@@ -106,11 +117,17 @@ contract PusakaReactive is AbstractReactive {
         owner = msg.sender;
     }
 
-    function bindRegistry(address registry_) external onlyOwner {
-        if (registry_ == address(0) || registry != address(0)) revert InvalidRegistry();
+    function bindRegistry(address registry_, address satelliteFactory_) external onlyOwner {
+        if (registry_ == address(0) || satelliteFactory_ == address(0) || registry != address(0)) {
+            revert InvalidRegistry();
+        }
         registry = registry_;
+        satelliteFactory = satelliteFactory_;
         SYSTEM.subscribe(Network.BASE, registry_, REGISTERED, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE);
-        emit RegistryBound(registry_);
+        SYSTEM.subscribe(
+            Network.BASE, registry_, SATELLITE_REQUESTED, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE
+        );
+        emit RegistryBound(registry_, satelliteFactory_);
     }
 
     function coverDebt() external {
@@ -123,8 +140,9 @@ contract PusakaReactive is AbstractReactive {
         _pay(recipient, amount);
     }
 
-    /// @notice Repairs subscriptions after a failed system call. Identical subscriptions are idempotent on Omni.
-    function repairSubscriptions(address plan) external onlyOwner {
+    /// @notice Repairs subscriptions after a failed system call. Anyone can call it: identical subscriptions are
+    /// idempotent on Omni and only registered plans are touched.
+    function repairSubscriptions(address plan) external {
         Watch storage watch = watches[plan];
         if (watch.owner != address(0)) {
             _planSubscriptions(plan, watch.satellite != address(0), _isLive(watch));
@@ -142,13 +160,16 @@ contract PusakaReactive is AbstractReactive {
 
     function react(LogRecord calldata log) external override onlySystem {
         uint256 topic = log.topic0;
-        if (topic == REGISTERED) {
+        if (topic == REGISTERED || topic == SATELLITE_REQUESTED) {
             if (log.chainId == Network.BASE && log.contractAddress == registry && registry != address(0)) {
-                _register(log);
+                if (topic == REGISTERED) _register(log);
+                else _createSatellite(log);
             }
         } else if (topic == TRANSFER) {
             _outgoingTransfer(log);
-        } else if (topic == Network.CRON_FAST || topic == Network.CRON_SLOW) {
+        } else if (topic == OWNER_ACTIVE) {
+            _satelliteActivity(log);
+        } else if (topic == Network.CRON_FAST || topic == Network.CRON_SLOW || topic == Network.CRON_IDLE) {
             // Lasna indexes the tick number. Scheduling uses only local block.timestamp.
             if (topic == activeCron && log.chainId == Network.LASNA && log.contractAddress == Network.CRON_EMITTER) {
                 _tick();
@@ -181,6 +202,7 @@ contract PusakaReactive is AbstractReactive {
         watch.status = PusakaPlan.Status.Active;
         watch.satellite = address(uint160(entry.satellite));
         watch.planId = bytes32(log.topic3);
+        planById[watch.planId] = plan;
         watch.distributionHash = entry.distributionHash;
         watch.inactivityPeriod = uint64(entry.inactivityPeriod);
         watch.reviewPeriod = uint64(entry.reviewPeriod);
@@ -198,6 +220,14 @@ contract PusakaReactive is AbstractReactive {
         _updateCron();
         _planSubscriptions(plan, watch.satellite != address(0), true);
         if (subscribeOwner) _tokenSubscriptions(account, true);
+    }
+
+    /// @dev Forwards the registry's request to the Unichain factory unchanged; the factory decodes and validates it.
+    function _createSatellite(LogRecord calldata log) private {
+        if (log.opCode != 2 || log.topic1 == 0) return;
+        bytes32 id = bytes32(log.topic1);
+        bytes memory payload = abi.encodeCall(SatelliteFactory.deployFor, (address(0), id, log.data));
+        _post(planById[id], Network.UNICHAIN, satelliteFactory, SATELLITE_GAS, payload);
     }
 
     function _storeAllowlist(Registration memory entry) private returns (bool) {
@@ -225,6 +255,21 @@ contract PusakaReactive is AbstractReactive {
 
         address plan = watchedPlan[address(uint160(log.topic1))];
         if (plan == address(0)) return;
+        // Deposits into the plan's own vaults are reported by the vaults; payout collection is not activity.
+        address to = address(uint160(log.topic2));
+        if (to == plan || to == watches[plan].satellite) return;
+        _recordActivity(plan, log);
+    }
+
+    /// @dev A deposit or check-in on the linked Unichain vault, relayed to the home plan as proof of life.
+    function _satelliteActivity(LogRecord calldata log) private {
+        if (log.chainId != Network.UNICHAIN || log.opCode != 2 || log.data.length != 32) return;
+        address plan = planById[bytes32(log.topic1)];
+        if (plan == address(0) || watches[plan].satellite != log.contractAddress || !_isLive(watches[plan])) return;
+        _recordActivity(plan, log);
+    }
+
+    function _recordActivity(address plan, LogRecord calldata log) private {
         if (log.blockNumber > type(uint64).max || log.logIndex > type(uint64).max) return;
         uint256 position = ((log.blockNumber << 64) | log.logIndex) + 1;
         if (position <= _lastTransfer[plan][log.chainId]) return;
@@ -244,7 +289,7 @@ contract PusakaReactive is AbstractReactive {
             && activity.observedAt >= watch.triggeredAt && activity.requestedAt < watch.triggeredAt;
         if (
             !firstProofDuringReview && activity.requestedAt != 0
-                && block.timestamp < uint256(activity.requestedAt) + HEARTBEAT_INTERVAL
+                && block.timestamp < uint256(activity.requestedAt) + _heartbeatInterval(watch.inactivityPeriod)
         ) return;
         bytes memory payload =
             abi.encodeCall(PusakaPlan.heartbeat, (address(0), activity.observedAt, activity.chainId, activity.txHash));
@@ -421,7 +466,10 @@ contract PusakaReactive is AbstractReactive {
     function _updateCron() private {
         uint256 nextTopic = 0;
         if (_queue.length() != 0) {
-            nextTopic = (_queue.peek() >> 160) <= block.timestamp + FAST_WINDOW ? Network.CRON_FAST : Network.CRON_SLOW;
+            uint256 next = _queue.peek() >> 160;
+            nextTopic = next <= block.timestamp + FAST_WINDOW
+                ? Network.CRON_FAST
+                : next <= block.timestamp + SLOW_WINDOW ? Network.CRON_SLOW : Network.CRON_IDLE;
         }
         uint256 previous = activeCron;
         if (previous == nextTopic) return;
@@ -446,7 +494,11 @@ contract PusakaReactive is AbstractReactive {
         _subscription(subscribe, Network.BASE, plan, DISTRIBUTED, REACTIVE_IGNORE);
         _subscription(subscribe, Network.BASE, plan, CANCELLED, REACTIVE_IGNORE);
         _subscription(subscribe, Network.BASE, plan, SYNCED, REACTIVE_IGNORE);
-        if (hasSatellite) _subscription(subscribe, Network.BASE, plan, WITHDRAWAL, REACTIVE_IGNORE);
+        if (hasSatellite) {
+            Watch storage watch = watches[plan];
+            _subscription(subscribe, Network.BASE, plan, WITHDRAWAL, REACTIVE_IGNORE);
+            _subscription(subscribe, Network.UNICHAIN, watch.satellite, OWNER_ACTIVE, uint256(watch.planId));
+        }
     }
 
     function _tokenSubscriptions(address account, bool subscribe) private {
@@ -497,6 +549,12 @@ contract PusakaReactive is AbstractReactive {
             emit CallbackRequestFailed(plan, to, selector);
             return false;
         }
+    }
+
+    function _heartbeatInterval(uint64 inactivityPeriod) private pure returns (uint256) {
+        uint256 interval = inactivityPeriod / 20;
+        if (interval < MIN_HEARTBEAT_INTERVAL) return MIN_HEARTBEAT_INTERVAL;
+        return interval > MAX_HEARTBEAT_INTERVAL ? MAX_HEARTBEAT_INTERVAL : interval;
     }
 
     function _queueKey(address plan, uint64 at) private pure returns (uint256) {

@@ -13,6 +13,7 @@ import {Network} from "../src/Network.sol";
 import {SharesLib} from "../src/SharesLib.sol";
 import {PusakaPlan} from "../src/PusakaPlan.sol";
 import {PusakaRegistry} from "../src/PusakaRegistry.sol";
+import {PlanDeployer} from "../src/PlanDeployer.sol";
 import {PusakaReactive} from "../src/PusakaReactive.sol";
 import {SatelliteVault} from "../src/SatelliteVault.sol";
 import {SatelliteFactory} from "../src/SatelliteFactory.sol";
@@ -86,9 +87,16 @@ contract ReactiveFlowTest is Test {
         address[3] memory uniTokens = [address(uni), address(new MockToken()), address(new MockToken())];
 
         reactive = new PusakaReactive{value: 0.3 ether}();
-        registry = new PusakaRegistry(address(reactive), baseTokens, uniTokens);
         satelliteFactory = new SatelliteFactory(address(reactive), uniTokens);
-        reactive.bindRegistry(address(registry));
+        registry = new PusakaRegistry(
+            address(reactive),
+            new PlanDeployer(),
+            address(satelliteFactory),
+            satelliteFactory.vaultInitCodeHash(),
+            baseTokens,
+            uniTokens
+        );
+        reactive.bindRegistry(address(registry), address(satelliteFactory));
     }
 
     function test_FourLoopsDistributeEtherAndTokensAcrossChains() public {
@@ -343,13 +351,13 @@ contract ReactiveFlowTest is Test {
         config.reviewPeriod = 60 seconds;
         vm.prank(OWNER);
         vm.expectRevert(PusakaRegistry.InvalidPeriods.selector);
-        registry.createPlan(config, SALT, address(0));
+        registry.createPlan(config, SALT, false, new address[](0), 0);
 
         config.inactivityPeriod = 60 seconds;
         config.reviewPeriod = 59 seconds;
         vm.prank(OWNER);
         vm.expectRevert(PusakaRegistry.InvalidPeriods.selector);
-        registry.createPlan(config, SALT, address(0));
+        registry.createPlan(config, SALT, false, new address[](0), 0);
 
         config.reviewPeriod = 60 seconds;
         PusakaPlan plan = _create(OWNER, config, address(0), 0);
@@ -624,7 +632,7 @@ contract ReactiveFlowTest is Test {
     function test_FakeRegistryAndUnknownPlanCannotQueueCallbacks() public {
         vm.recordLogs();
         vm.prank(OWNER);
-        PusakaPlan plan = registry.createPlan(_config(), SALT, address(0));
+        PusakaPlan plan = registry.createPlan(_config(), SALT, false, new address[](0), 0);
         IReactive.LogRecord memory log =
             _record(vm.getRecordedLogs(), PusakaRegistry.PlanRegistered.selector, Network.BASE);
         log.contractAddress = address(unlisted);
@@ -646,18 +654,19 @@ contract ReactiveFlowTest is Test {
         bytes memory data
     ) public {
         PusakaPlan plan = _create(OWNER, _config(), address(0), 0);
-        bytes32[7] memory routes = [
+        bytes32[8] memory routes = [
             PusakaRegistry.PlanRegistered.selector,
             PusakaPlan.Heartbeat.selector,
             PusakaPlan.ClaimOpened.selector,
             PusakaPlan.Distributed.selector,
             PusakaPlan.PlanCancelled.selector,
             TRANSFER,
-            bytes32(Network.CRON_FAST)
+            bytes32(Network.CRON_FAST),
+            PusakaRegistry.SatelliteRequested.selector
         ];
         uint8 index = route % uint8(routes.length);
         address emitter = address(plan);
-        if (index == 0) emitter = address(registry);
+        if (index == 0 || index == 7) emitter = address(registry);
         if (index == 5) emitter = address(base);
         if (index == 6) emitter = Network.CRON_EMITTER;
         IReactive.LogRecord memory log;
@@ -670,6 +679,420 @@ contract ReactiveFlowTest is Test {
         log.opCode = opCode % 5;
         log.data = data;
         _dispatch(log);
+    }
+
+    function test_OneTransactionPerChainFundsTheEstateAndTheFeeReserve() public {
+        PusakaPlan.Config memory config = _config();
+        address[] memory tokens = new address[](1);
+        tokens[0] = address(uni);
+        vm.prank(OWNER);
+        vm.expectRevert(SatelliteFactory.InvalidFunding.selector);
+        satelliteFactory.createVault{value: 1 ether}(SALT, config.shares, tokens, 1 ether + 1);
+        vm.prank(OWNER);
+        SatelliteVault satellite = satelliteFactory.createVault{value: 1 ether}(SALT, config.shares, tokens, 0.02 ether);
+        assertEq(address(satellite).balance, 0.98 ether);
+        assertEq(MockCallbackProxy(payable(Network.UNICHAIN_PROXY)).reserves(address(satellite)), 0.02 ether);
+
+        vm.prank(OWNER);
+        vm.expectRevert(PusakaRegistry.InvalidFunding.selector);
+        registry.createPlan{value: 0.5 ether}(config, SALT, true, tokens, 0.6 ether);
+        vm.recordLogs();
+        vm.prank(OWNER);
+        PusakaPlan plan = registry.createPlan{value: 1.05 ether}(config, SALT, true, tokens, 0.05 ether);
+        assertEq(plan.satellite(), address(satellite), "the hand-made vault is the one Base expects");
+        _dispatch(_record(vm.getRecordedLogs(), PusakaRegistry.PlanRegistered.selector, Network.BASE));
+        assertEq(address(plan).balance, 1 ether);
+        assertEq(MockCallbackProxy(payable(Network.BASE_PROXY)).reserves(address(plan)), 0.05 ether);
+        assertEq(plan.summary().revision, 1, "the registry's fee deposit is not owner activity");
+    }
+
+    function test_PayoutCollectsPledgedWalletTokensOnBothChains() public {
+        PusakaPlan.Config memory config = _config();
+        SatelliteVault satellite = _satellite(config.shares, 0);
+        PusakaPlan plan = _create(OWNER, config, address(satellite), 0);
+        base.mint(OWNER, 100);
+        uni.mint(OWNER, 60);
+        vm.startPrank(OWNER);
+        base.approve(address(plan), type(uint256).max);
+        uni.approve(address(satellite), 30);
+        vm.stopPrank();
+        assertEq(plan.pledged(address(base)), 100);
+        assertEq(satellite.pledged(address(uni)), 30);
+        assertEq(plan.pledged(address(unlisted)), 0);
+
+        vm.warp(plan.deadline());
+        _dispatch(
+            _record(
+                _deliver(_onlyRequest(_cron(), address(plan), PusakaPlan.triggerByInactivity.selector)),
+                PusakaPlan.ClaimOpened.selector,
+                Network.BASE
+            )
+        );
+        vm.warp(plan.summary().reviewEndsAt);
+        Vm.Log[] memory events = _deliver(_onlyRequest(_cron(), address(plan), PusakaPlan.finalize.selector));
+        (uint256 collected) = abi.decode(_find(events, CallbackVault.OwnerAssetsCollected.selector).data, (uint256));
+        assertEq(collected, 100);
+        _assertPaid(base, 20, 20, 60);
+        assertEq(base.balanceOf(OWNER), 0);
+
+        IReactive.LogRecord memory collection = _record(events, TRANSFER, Network.BASE);
+        assertEq(address(uint160(collection.topic1)), OWNER);
+        assertEq(address(uint160(collection.topic2)), address(plan));
+        assertEq(_dispatch(collection).length, 0, "collecting the estate is not proof of life");
+
+        Request memory payout = _onlyRequest(
+            _dispatch(_record(events, PusakaPlan.Distributed.selector, Network.BASE)),
+            address(satellite),
+            SatelliteVault.payout.selector
+        );
+        _deliver(payout);
+        _assertPaid(uni, 6, 6, 18);
+        assertEq(uni.balanceOf(OWNER), 30, "only the pledged allowance leaves the wallet");
+    }
+
+    function test_RevokedOrFailingPledgeNeverBlocksThePayout() public {
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 1 ether);
+        base.mint(OWNER, 100);
+        vm.prank(OWNER);
+        base.approve(address(plan), 100);
+        vm.prank(OWNER);
+        base.transfer(address(0xdead), 100);
+        assertEq(plan.pledged(address(base)), 0);
+
+        vm.warp(plan.deadline());
+        plan.triggerPublic();
+        vm.warp(plan.summary().reviewEndsAt);
+        plan.finalizePublic();
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Distributed));
+        assertEq(HEIR_1.balance, 0.2 ether);
+        vm.expectRevert(CallbackVault.NotSelf.selector);
+        plan.collectFromOwner(address(base));
+    }
+
+    function test_OwnerDepositIsACheckInAndStopsAClaim() public {
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 0);
+        vm.warp(block.timestamp + 30);
+        (bool ok,) = address(plan).call{value: 1 ether}("");
+        assertTrue(ok);
+        assertEq(plan.summary().revision, 1, "deposits from others prove nothing");
+
+        vm.prank(OWNER);
+        (ok,) = address(plan).call{value: 1 ether}("");
+        assertTrue(ok);
+        assertEq(plan.summary().lastHeartbeat, block.timestamp);
+
+        vm.warp(plan.deadline());
+        plan.triggerPublic();
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Triggered));
+        vm.recordLogs();
+        vm.prank(OWNER);
+        (ok,) = address(plan).call{value: 1 wei}("");
+        assertTrue(ok);
+        _find(vm.getRecordedLogs(), PusakaPlan.ClaimCancelled.selector);
+        assertEq(uint8(plan.status()), uint8(PusakaPlan.Status.Active));
+    }
+
+    function test_UnichainCheckInRestartsTheHomeWaitingPeriod() public {
+        PusakaPlan.Config memory config = _config();
+        SatelliteVault satellite = _satellite(config.shares, 1 ether);
+        PusakaPlan plan = _create(OWNER, config, address(satellite), 1 ether);
+        assertTrue(
+            _subscribed(
+                Network.UNICHAIN, address(satellite), SatelliteVault.OwnerActive.selector, uint256(plan.planId())
+            )
+        );
+        vm.expectRevert(CallbackVault.NotOwner.selector);
+        satellite.checkIn();
+
+        uint64 previous = plan.deadline();
+        vm.warp(block.timestamp + 40);
+        vm.recordLogs();
+        vm.prank(OWNER);
+        satellite.checkIn();
+        IReactive.LogRecord memory activity =
+            _record(vm.getRecordedLogs(), SatelliteVault.OwnerActive.selector, Network.UNICHAIN);
+
+        IReactive.LogRecord memory forged = abi.decode(abi.encode(activity), (IReactive.LogRecord));
+        forged.contractAddress = address(uni);
+        assertEq(_dispatch(forged).length, 0);
+        IReactive.LogRecord memory wrongChain = abi.decode(abi.encode(activity), (IReactive.LogRecord));
+        wrongChain.chainId = Network.BASE;
+        assertEq(_dispatch(wrongChain).length, 0);
+
+        Request memory heartbeat = _onlyRequest(_dispatch(activity), address(plan), PusakaPlan.heartbeat.selector);
+        Vm.Log[] memory events = _deliver(heartbeat);
+        assertGt(plan.deadline(), previous);
+        (,, uint256 originChainId,) =
+            abi.decode(_find(events, PusakaPlan.Heartbeat.selector).data, (uint64, uint64, uint256, bytes32));
+        assertEq(originChainId, Network.UNICHAIN);
+        assertEq(_dispatch(activity).length, 0, "replays are ignored");
+
+        vm.warp(vm.getBlockTimestamp() + 90);
+        vm.recordLogs();
+        vm.prank(OWNER);
+        (bool ok,) = address(satellite).call{value: 0.1 ether}("");
+        assertTrue(ok);
+        _onlyRequest(
+            _dispatch(_record(vm.getRecordedLogs(), SatelliteVault.OwnerActive.selector, Network.UNICHAIN)),
+            address(plan),
+            PusakaPlan.heartbeat.selector
+        );
+
+        vm.recordLogs();
+        vm.prank(OWNER);
+        plan.cancel();
+        _dispatch(_record(vm.getRecordedLogs(), PusakaPlan.PlanCancelled.selector, Network.BASE));
+        assertFalse(
+            _subscribed(
+                Network.UNICHAIN, address(satellite), SatelliteVault.OwnerActive.selector, uint256(plan.planId())
+            )
+        );
+    }
+
+    function test_LongPlansIdleOnCron10000UntilTheDeadlineNears() public {
+        PusakaPlan.Config memory config = _config();
+        config.inactivityPeriod = 180 days;
+        PusakaPlan plan = _create(OWNER, config, address(0), 0);
+        _assertCron(Network.CRON_IDLE);
+        vm.warp(plan.deadline() - 9 hours);
+        assertEq(_cron().length, 0);
+        _assertCron(Network.CRON_IDLE);
+        vm.warp(plan.deadline() - 7 hours);
+        assertEq(_cron().length, 0);
+        _assertCron(Network.CRON_SLOW);
+        vm.warp(plan.deadline() - 10 minutes);
+        assertEq(_cron().length, 0);
+        _assertCron(Network.CRON_FAST);
+        vm.warp(plan.deadline());
+        _onlyRequest(_cron(), address(plan), PusakaPlan.triggerByInactivity.selector);
+    }
+
+    function test_HeartbeatSpacingScalesWithTheWaitingTime() public {
+        PusakaPlan.Config memory config = _config();
+        config.inactivityPeriod = 20 days;
+        PusakaPlan plan = _create(OWNER, config, address(0), 0);
+        vm.warp(block.timestamp + 1 hours);
+        _onlyRequest(
+            _dispatch(_transfer(base, Network.BASE, OWNER, HEIR_1, 1)), address(plan), PusakaPlan.heartbeat.selector
+        );
+        vm.warp(vm.getBlockTimestamp() + 23 hours);
+        assertEq(_dispatch(_transfer(base, Network.BASE, OWNER, HEIR_1, 1)).length, 0, "one relay per day for 20 days");
+        vm.warp(vm.getBlockTimestamp() + 1 hours);
+        _onlyRequest(
+            _dispatch(_transfer(base, Network.BASE, OWNER, HEIR_1, 1)), address(plan), PusakaPlan.heartbeat.selector
+        );
+    }
+
+    function test_AnyoneCanRepairSubscriptions() public {
+        system.setBurnSubscriptions(true);
+        PusakaPlan plan = _create(OWNER, _config(), address(0), 0);
+        assertFalse(_subscribed(Network.BASE, address(base), TRANSFER, uint160(OWNER)));
+        system.setBurnSubscriptions(false);
+        vm.prank(KEEPER);
+        reactive.repairSubscriptions(address(plan));
+        assertTrue(_subscribed(Network.BASE, address(base), TRANSFER, uint160(OWNER)));
+        _assertCron(Network.CRON_FAST);
+    }
+
+    function test_RegistryListsEveryRecipientAndContact() public {
+        vm.recordLogs();
+        vm.prank(OWNER);
+        PusakaPlan plan = registry.createPlan(_config(), SALT, false, new address[](0), 0);
+        Vm.Log[] memory events = vm.getRecordedLogs();
+        address[] memory recipients = new address[](3);
+        address[] memory contacts = new address[](3);
+        uint256 r;
+        uint256 c;
+        for (uint256 i; i < events.length; ++i) {
+            bytes32 topic = events[i].topics[0];
+            if (topic != PusakaRegistry.HeirListed.selector && topic != PusakaRegistry.ContactListed.selector) {
+                continue;
+            }
+            assertEq(address(uint160(uint256(events[i].topics[1]))), address(plan));
+            address who = address(uint160(uint256(events[i].topics[2])));
+            if (topic == PusakaRegistry.HeirListed.selector) recipients[r++] = who;
+            else contacts[c++] = who;
+        }
+        assertEq(r, 3);
+        assertEq(c, 3);
+        assertEq(recipients[0], HEIR_1);
+        assertEq(recipients[1], HEIR_2);
+        assertEq(recipients[2], BEQUEST);
+        assertEq(contacts[0], WITNESS_1);
+        assertEq(contacts[2], WITNESS_3);
+    }
+
+    function test_MaximumVaultCollectsPledgesWithinCallbackGas() public {
+        PusakaPlan.Config memory config = _config();
+        config.shares.strategy = SharesLib.Strategy.Equal;
+        config.shares.heirs = new SharesLib.Heir[](12);
+        for (uint160 i; i < 12; ++i) {
+            config.shares.heirs[i].account = address(0x4000 + i);
+        }
+        config.tokens = new address[](2);
+        config.tokens[0] = address(base);
+        config.tokens[1] = address(secondBase);
+        PusakaPlan plan = _create(OWNER, config, address(0), 1 ether);
+        base.mint(address(plan), 60);
+        base.mint(OWNER, 1200);
+        secondBase.mint(OWNER, 1200);
+        vm.startPrank(OWNER);
+        base.approve(address(plan), type(uint256).max);
+        secondBase.approve(address(plan), type(uint256).max);
+        vm.stopPrank();
+
+        vm.warp(plan.deadline());
+        Request memory trigger = _onlyRequest(_cron(), address(plan), PusakaPlan.triggerByInactivity.selector);
+        _dispatch(_record(_deliver(trigger), PusakaPlan.ClaimOpened.selector, Network.BASE));
+        vm.warp(plan.summary().reviewEndsAt);
+        _deliver(_onlyRequest(_cron(), address(plan), PusakaPlan.finalize.selector));
+        for (uint160 i; i < 12; ++i) {
+            address heir = address(0x4000 + i);
+            assertEq(plan.deferred(address(0), heir) + plan.deferred(address(base), heir), 0);
+            assertEq(base.balanceOf(heir), 84);
+            assertEq(secondBase.balanceOf(heir), 80);
+        }
+        assertEq(base.balanceOf(BEQUEST), 252);
+        assertEq(secondBase.balanceOf(BEQUEST), 240);
+        assertEq(base.balanceOf(OWNER) + secondBase.balanceOf(OWNER), 0);
+    }
+
+    function test_ReactiveCreatesTheUnichainVaultFromOneBaseTransaction() public {
+        vm.recordLogs();
+        vm.prank(OWNER);
+        PusakaPlan plan = registry.createPlan{value: 1 ether}(_config(), SALT, true, _uniTokens(), 0);
+        Vm.Log[] memory created = vm.getRecordedLogs();
+        address expected = plan.satellite();
+        assertTrue(expected != address(0));
+        assertEq(expected.code.length, 0);
+        assertEq(expected, satelliteFactory.vaultAddress(plan.planId(), plan.distributionHash(), _uniTokens()));
+        // Deploy.s.sol computes the hash on Base the same way.
+        assertEq(satelliteFactory.vaultInitCodeHash(), keccak256(type(SatelliteVault).creationCode));
+
+        // The address can be funded before the vault exists; the vault keeps the balance when it is created.
+        vm.prank(OWNER);
+        (bool ok,) = expected.call{value: 0.4 ether}("");
+        assertTrue(ok);
+        uni.mint(expected, 7);
+
+        assertEq(_dispatch(_record(created, PusakaRegistry.PlanRegistered.selector, Network.BASE)).length, 0);
+        assertTrue(_subscribed(Network.UNICHAIN, expected, SatelliteVault.OwnerActive.selector, uint256(plan.planId())));
+        Request memory deploy = _onlyRequest(
+            _dispatch(_record(created, PusakaRegistry.SatelliteRequested.selector, Network.BASE)),
+            address(satelliteFactory),
+            SatelliteFactory.deployFor.selector
+        );
+        assertEq(deploy.chainId, Network.UNICHAIN);
+        _find(_deliver(deploy), SatelliteFactory.VaultCreated.selector);
+
+        SatelliteVault satellite = SatelliteVault(payable(expected));
+        assertEq(satellite.owner(), OWNER);
+        assertEq(satellite.planId(), plan.planId());
+        assertEq(satellite.distributionHash(), plan.distributionHash());
+        assertEq(satellite.vaultTokens(), _uniTokens());
+        assertEq(satellite._CALLBACK_SENDER(), address(reactive));
+        assertEq(address(satellite).balance, 0.4 ether);
+        assertEq(satelliteFactory.vaults(plan.planId()), expected);
+        assertEq(satelliteFactory.pendingVault().length, 0);
+        assertEq(_deliver(deploy).length, 0, "a repeated delivery is a no-op");
+
+        vm.warp(plan.deadline());
+        Request memory trigger = _onlyRequest(_cron(), address(plan), PusakaPlan.triggerByInactivity.selector);
+        _dispatch(_record(_deliver(trigger), PusakaPlan.ClaimOpened.selector, Network.BASE));
+        vm.warp(plan.summary().reviewEndsAt);
+        Vm.Log[] memory home = _deliver(_onlyRequest(_cron(), address(plan), PusakaPlan.finalize.selector));
+        Request memory payout = _onlyRequest(
+            _dispatch(_record(home, PusakaPlan.Distributed.selector, Network.BASE)),
+            expected,
+            SatelliteVault.payout.selector
+        );
+        _deliver(payout);
+        assertEq(uint8(satellite.status()), uint8(SatelliteVault.Status.Distributed));
+        assertEq(address(satellite).balance + uni.balanceOf(expected), 0);
+        assertEq(BEQUEST.balance, 0.2 ether + 0.08 ether);
+    }
+
+    function test_OnlyTheRegistryThroughReactiveCanCreateVaults() public {
+        address[] memory unlistedTokens = new address[](1);
+        unlistedTokens[0] = address(unlisted);
+        vm.startPrank(OWNER);
+        vm.expectRevert(Network.InvalidTokens.selector);
+        registry.createPlan(_config(), SALT, true, unlistedTokens, 0);
+        vm.expectRevert(Network.InvalidTokens.selector);
+        registry.createPlan(_config(), SALT, false, _uniTokens(), 0);
+        vm.stopPrank();
+
+        vm.recordLogs();
+        vm.prank(OWNER);
+        PusakaPlan plan = registry.createPlan(_config(), SALT, true, _uniTokens(), 0);
+        IReactive.LogRecord memory request =
+            _record(vm.getRecordedLogs(), PusakaRegistry.SatelliteRequested.selector, Network.BASE);
+        IReactive.LogRecord memory forged = abi.decode(abi.encode(request), (IReactive.LogRecord));
+        forged.contractAddress = address(unlisted);
+        assertEq(_dispatch(forged).length, 0);
+        forged = abi.decode(abi.encode(request), (IReactive.LogRecord));
+        forged.chainId = Network.UNICHAIN;
+        assertEq(_dispatch(forged).length, 0);
+
+        bytes32 id = plan.planId();
+        vm.expectRevert(
+            abi.encodeWithSelector(AbstractPayer.NotAuthorized.selector, address(this), Network.UNICHAIN_PROXY)
+        );
+        satelliteFactory.deployFor(address(reactive), id, request.data);
+        vm.prank(Network.UNICHAIN_PROXY);
+        vm.expectRevert(
+            abi.encodeWithSelector(AbstractCallback.CallbackNotAuthorized.selector, address(this), address(reactive))
+        );
+        satelliteFactory.deployFor(address(this), id, request.data);
+        assertEq(plan.satellite().code.length, 0);
+    }
+
+    function test_AVaultWithAnotherSplitCannotTakeThePlansAddress() public {
+        PusakaPlan.Config memory config = _config();
+        SharesLib.Config memory other = _config().shares;
+        other.heirs[0].share = 0.75 ether;
+        other.heirs[1].share = 0.25 ether;
+        SatelliteVault decoy = _satellite(other, 0);
+
+        vm.recordLogs();
+        vm.prank(OWNER);
+        PusakaPlan plan = registry.createPlan(config, SALT, true, _uniTokens(), 0);
+        assertTrue(plan.satellite() != address(decoy));
+        assertEq(plan.satellite().code.length, 0);
+        Request memory deploy = _onlyRequest(
+            _dispatch(_record(vm.getRecordedLogs(), PusakaRegistry.SatelliteRequested.selector, Network.BASE)),
+            address(satelliteFactory),
+            SatelliteFactory.deployFor.selector
+        );
+        _deliver(deploy);
+        assertEq(SatelliteVault(payable(plan.satellite())).distributionHash(), plan.distributionHash());
+        assertEq(satelliteFactory.vaults(plan.planId()), plan.satellite());
+    }
+
+    function test_LargestVaultIsCreatedWithinCallbackGas() public {
+        PusakaPlan.Config memory config = _config();
+        config.shares.strategy = SharesLib.Strategy.Equal;
+        config.shares.heirs = new SharesLib.Heir[](12);
+        for (uint160 i; i < 12; ++i) {
+            config.shares.heirs[i].account = address(0x4000 + i);
+        }
+        address[] memory tokens = new address[](2);
+        tokens[0] = address(uni);
+        tokens[1] = registry.proofTokens(Network.UNICHAIN)[1];
+        vm.recordLogs();
+        vm.prank(OWNER);
+        PusakaPlan plan = registry.createPlan(config, SALT, true, tokens, 0);
+        Request memory deploy = _onlyRequest(
+            _dispatch(_record(vm.getRecordedLogs(), PusakaRegistry.SatelliteRequested.selector, Network.BASE)),
+            address(satelliteFactory),
+            SatelliteFactory.deployFor.selector
+        );
+        uint256 start = gasleft();
+        _deliver(deploy);
+        uint256 used = start - gasleft();
+        emit log_named_uint("vault creation gas", used);
+        assertLt(used, deploy.gasLimit - 130_000);
+        assertEq(SatelliteVault(payable(plan.satellite())).distribution().heirs.length, 12);
     }
 
     function _config() private view returns (PusakaPlan.Config memory config) {
@@ -689,20 +1112,26 @@ contract ReactiveFlowTest is Test {
         private
         returns (PusakaPlan plan)
     {
+        bool linked = satellite != address(0);
         vm.recordLogs();
         vm.prank(account);
-        plan = registry.createPlan{value: value}(config, SALT, satellite);
+        plan = registry.createPlan{value: value}(config, SALT, linked, linked ? _uniTokens() : new address[](0), 0);
         IReactive.LogRecord memory log =
             _record(vm.getRecordedLogs(), PusakaRegistry.PlanRegistered.selector, Network.BASE);
         assertEq(_dispatch(log).length, 0);
         assertEq(reactive.watchedPlan(account), address(plan));
+        // A vault the owner created by hand sits at the address Base expects, so the plan is linked to it.
+        assertEq(plan.satellite(), satellite);
     }
 
     function _satellite(SharesLib.Config memory config, uint256 value) private returns (SatelliteVault satellite) {
-        address[] memory tokens = new address[](1);
-        tokens[0] = address(uni);
         vm.prank(OWNER);
-        satellite = satelliteFactory.createVault{value: value}(SALT, config, tokens);
+        satellite = satelliteFactory.createVault{value: value}(SALT, config, _uniTokens(), 0);
+    }
+
+    function _uniTokens() private view returns (address[] memory tokens) {
+        tokens = new address[](1);
+        tokens[0] = address(uni);
     }
 
     function _transfer(MockToken token, uint256 chainId, address from, address to, uint256 amount)
@@ -811,6 +1240,10 @@ contract ReactiveFlowTest is Test {
         assertEq(
             _subscribed(Network.LASNA, Network.CRON_EMITTER, bytes32(Network.CRON_SLOW), ANY),
             topic == Network.CRON_SLOW
+        );
+        assertEq(
+            _subscribed(Network.LASNA, Network.CRON_EMITTER, bytes32(Network.CRON_IDLE), ANY),
+            topic == Network.CRON_IDLE
         );
     }
 

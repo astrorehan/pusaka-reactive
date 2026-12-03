@@ -1,67 +1,7 @@
 [
   {
     "type": "constructor",
-    "inputs": [
-      {
-        "name": "owner_",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "reactiveSender",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "planId_",
-        "type": "bytes32",
-        "internalType": "bytes32"
-      },
-      {
-        "name": "split",
-        "type": "tuple",
-        "internalType": "struct SharesLib.Distribution",
-        "components": [
-          {
-            "name": "heirs",
-            "type": "address[]",
-            "internalType": "address[]"
-          },
-          {
-            "name": "weights",
-            "type": "uint256[]",
-            "internalType": "uint256[]"
-          },
-          {
-            "name": "scale",
-            "type": "uint256",
-            "internalType": "uint256"
-          },
-          {
-            "name": "bequest",
-            "type": "tuple",
-            "internalType": "struct SharesLib.Bequest",
-            "components": [
-              {
-                "name": "recipient",
-                "type": "address",
-                "internalType": "address"
-              },
-              {
-                "name": "share",
-                "type": "uint256",
-                "internalType": "uint256"
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "name": "tokens",
-        "type": "address[]",
-        "internalType": "address[]"
-      }
-    ],
+    "inputs": [],
     "stateMutability": "payable"
   },
   {
@@ -93,6 +33,32 @@
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "checkIn",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "collectFromOwner",
+    "inputs": [
+      {
+        "name": "token",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "amount",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -268,6 +234,25 @@
         "name": "",
         "type": "bytes32",
         "internalType": "bytes32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pledged",
+    "inputs": [
+      {
+        "name": "token",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -510,6 +495,44 @@
       },
       {
         "name": "to",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "OwnerActive",
+    "inputs": [
+      {
+        "name": "planId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "at",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "OwnerAssetsCollected",
+    "inputs": [
+      {
+        "name": "token",
         "type": "address",
         "indexed": true,
         "internalType": "address"

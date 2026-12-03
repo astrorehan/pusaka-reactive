@@ -12,15 +12,16 @@ import './loop-explorer.css';
 const STAGES = ['Origin', 'Reactive', 'Callback'] as const;
 
 const LOOP_ORDER: Record<LoopKind, number> = {
-  heartbeat: 0,
-  claim: 1,
-  payout: 2,
-  satellite: 3,
+  vault: 0,
+  heartbeat: 1,
+  claim: 2,
+  payout: 3,
+  satellite: 4,
 };
 
 function defaultHopChain(kind: LoopKind, stageIndex: number): Network {
   if (stageIndex === 1) return 'lasna';
-  if (stageIndex === 2) return kind === 'satellite' ? 'unichain' : 'base';
+  if (stageIndex === 2) return kind === 'satellite' || kind === 'vault' ? 'unichain' : 'base';
   if (kind === 'claim' || kind === 'payout') return 'lasna';
   return 'base';
 }
@@ -32,7 +33,8 @@ function elapsed(from?: Hop, to?: Hop) {
 
 function formatDelta(seconds: number | null) {
   if (seconds === null) return null;
-  return seconds >= 0 ? `+${seconds}s` : 'Clock skew';
+  // Testnet block clocks can disagree by a few seconds; a negative gap is not meaningful to show.
+  return seconds >= 0 ? `+${seconds}s` : null;
 }
 
 function eventNarrative(trace: LoopTrace, total: number | null): string {
@@ -41,11 +43,18 @@ function eventNarrative(trace: LoopTrace, total: number | null): string {
   const callbackClock = trace.callback?.timestamp != null ? formatClock(trace.callback.timestamp * 1000) : null;
   const span = total !== null && total >= 0 ? `${total} s later` : 'shortly after';
 
+  if (trace.kind === 'vault') {
+    if (!trace.callback) return 'The plan was registered on Base Sepolia. Reactive is creating its vault on Unichain Sepolia.';
+    if (originClock && callbackClock) {
+      return `At ${originClock}, the plan was registered on Base Sepolia; Reactive created its Unichain Sepolia vault with the same split ${span} (${callbackClock}).`;
+    }
+    return 'The plan was registered on Base Sepolia and Reactive created its Unichain Sepolia vault with the same split.';
+  }
   if (trace.kind === 'heartbeat') {
     if (originClock && callbackClock) {
-      return `At ${originClock}, an outgoing transfer on ${originChain} restarted this plan’s waiting period on Base Sepolia ${span} (${callbackClock}).`;
+      return `At ${originClock}, wallet activity on ${originChain} restarted this plan’s waiting period on Base Sepolia ${span} (${callbackClock}).`;
     }
-    return `An outgoing transfer on ${originChain} restarted this plan’s waiting period on Base Sepolia.`;
+    return `Wallet activity on ${originChain} restarted this plan’s waiting period on Base Sepolia.`;
   }
   if (trace.kind === 'claim') {
     if (originClock && callbackClock) {
@@ -69,14 +78,11 @@ function eventNarrative(trace: LoopTrace, total: number | null): string {
 }
 
 function Duration({ seconds }: { seconds: number | null }) {
-  const skew = seconds !== null && seconds < 0;
+  const known = seconds !== null && seconds >= 0;
   return (
-    <span
-      className={`pn-loop-delay${skew ? ' pn-loop-delay--warn' : ''}`}
-      aria-label={seconds === null ? 'Time unavailable' : skew ? 'The chain clocks differ' : `${seconds} seconds elapsed`}
-    >
+    <span className="pn-loop-delay" aria-label={known ? `${seconds} seconds elapsed` : 'Time unavailable'}>
       <ArrowRight size={14} aria-hidden />
-      {seconds !== null && <span className="num">{formatDelta(seconds)}</span>}
+      {known && <span className="num">{formatDelta(seconds)}</span>}
     </span>
   );
 }
@@ -132,7 +138,6 @@ function InteractiveFlowStage({ trace, demo }: { trace: LoopTrace; demo: boolean
   const delta1 = elapsed(trace.origin, trace.reactive);
   const delta2 = elapsed(trace.reactive, trace.callback);
   const total = elapsed(trace.origin, trace.callback);
-  const hasSkew = (delta1 !== null && delta1 < 0) || (delta2 !== null && delta2 < 0);
   const hasPending = hops.some((hop) => !hop);
   const tone = hasPending ? 'warn' : 'active';
 
@@ -152,9 +157,6 @@ function InteractiveFlowStage({ trace, demo }: { trace: LoopTrace; demo: boolean
               <Clock3 size={13} aria-hidden />
               {total} s end-to-end
             </span>
-          )}
-          {hasSkew && (
-            <span className="le-pill le-pill--warn">Network clock skew</span>
           )}
           {hasPending && (
             <span className="le-pill le-pill--warn">Waiting for confirmation</span>
@@ -203,14 +205,10 @@ function InteractiveFlowStage({ trace, demo }: { trace: LoopTrace; demo: boolean
           {hops.map((hop, index) => {
             const chain = hopChains[index];
             const prevDelta = index === 1 ? delta1 : index === 2 ? delta2 : null;
-            const prevSkew = prevDelta !== null && prevDelta < 0;
             return (
               <li key={STAGES[index]} className="le-node-slot">
                 {index > 0 && (
-                  <span
-                    className={`le-delta${prevSkew ? ' le-delta--warn' : ''}`}
-                    title={prevSkew ? 'Recorded block timestamps differed across testnets.' : undefined}
-                  >
+                  <span className="le-delta">
                     <ArrowRight size={12} aria-hidden />
                     <span className="num">{formatDelta(prevDelta) ?? '—'}</span>
                   </span>
@@ -247,11 +245,6 @@ function InteractiveFlowStage({ trace, demo }: { trace: LoopTrace; demo: boolean
         </ol>
       </div>
 
-      {hasSkew && (
-        <p className="le-stage__footnote">
-          Clock skew appears when one testnet’s block timestamp runs slightly ahead of another’s. The transaction order is still enforced on-chain.
-        </p>
-      )}
     </div>
   );
 }

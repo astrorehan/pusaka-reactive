@@ -6,10 +6,12 @@ import { CopyButton } from '../../components/CopyButton';
 import { QrCode } from '../../components/QrCode';
 import { Sheet } from '../../components/Sheet';
 import { downloadFile } from '../../lib/download';
+import { shortAddress } from '../../lib/format';
 import { inactivityDeadline, reviewDeadline } from '../../lib/pusaka/math';
 import { absolutePlanLink, heirPath, planPath } from '../../lib/pusaka/paths';
 import type { Plan } from '../../lib/pusaka/types';
 import { buildIcs } from './ics';
+import { knownHeirName } from './planLabels';
 
 interface Props {
   open: boolean;
@@ -60,7 +62,7 @@ export function SharePanel({ open, onClose, plan, now, owner, selectedRecipient,
           <span>Link to share</span>
           <select id={id} value={selected} onChange={(event) => { setSelected(event.target.value); setNotice(''); }}>
             <option value="">Full plan</option>
-            {plan.heirs.map((item, index) => <option key={item.address} value={item.address}>{item.name || 'Heir ' + (index + 1)}</option>)}
+            {plan.heirs.map((item, index) => <option key={item.address} value={item.address}>{knownHeirName(plan, item) ?? 'Heir ' + (index + 1) + ' · ' + shortAddress(item.address)}</option>)}
             {plan.bequest && <option value={plan.bequest.recipient}>Bequest recipient</option>}
           </select>
         </label>

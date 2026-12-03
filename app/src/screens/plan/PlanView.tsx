@@ -27,61 +27,90 @@ import type { usePlan } from './usePlan';
 import { VaultList } from './VaultList';
 
 const healthLabels: Record<ReactiveHealthState, string> = {
-  healthy: 'Healthy',
-  underfunded: 'Below fee budget',
-  debt: 'Fees due',
-  inactive: 'Inactive',
-  unknown: 'Read unavailable',
+  healthy: 'Working',
+  underfunded: 'Fees running low',
+  debt: 'Paused: fees due',
+  inactive: 'Not watching',
+  unknown: 'Status unavailable',
+};
+
+const healthSummary: Record<ReactiveHealthState, string> = {
+  healthy: 'Reactive is watching this plan and will open the claim and pay out on its own when the time comes.',
+  underfunded: 'Reactive is watching this plan, but its fee balance is low. Automatic steps can stop once it runs out.',
+  debt: 'Reactive has unpaid fees for this plan, so its automatic steps are paused until they are covered.',
+  inactive: 'Reactive is not watching this plan right now, so nothing will happen on its own.',
+  unknown: 'The automation status could not be read just now.',
+};
+
+const cronLabels: Record<NonNullable<ReactiveHealth['cron']>, string> = {
+  Cron100: 'About every 2 minutes (deadline is close)',
+  Cron1000: 'About every 18 minutes (deadline within 8 hours)',
+  Cron10000: 'About every 3 hours (deadline is far away)',
+  inactive: 'Stopped',
 };
 
 function reactAmount(value: bigint | null | undefined) {
   return value == null ? 'Unavailable' : formatEther(value) + ' lREACT';
 }
 
+function yesNo(value: boolean | null | undefined, yes: string, no: string) {
+  return value == null ? 'Unavailable' : value ? yes : no;
+}
+
 function ReactiveStatus({ health, checking, refreshing, onRefresh }: {
   health?: ReactiveHealth; checking: boolean; refreshing: boolean; onRefresh: () => void;
 }) {
   const state = health?.state ?? 'unknown';
-  const label = state === 'healthy' ? 'Watched on Reactive Lasna' : 'Reactive Lasna';
   const vaultsToFund = (['base', 'unichain'] as const).filter((chain) => {
     const funds = health?.callbacks[chain];
     return funds && (funds.debt > 0n || health?.lowFunds.includes(chain));
   });
   const lastRead = health ? new Date(health.lastReadAt) : null;
   const lasnaDebt = (health?.funds?.debt ?? 0n) > 0n;
-  const cron = health?.cron === 'inactive' ? 'Inactive'
-    : health?.cron && lasnaDebt ? health.cron + ' · Paused by debt' : health?.cron ?? 'Unavailable';
+  const cron = health?.cron ? cronLabels[health.cron] + (lasnaDebt && health.cron !== 'inactive' ? ', paused by unpaid fees' : '') : 'Unavailable';
+  const watchStopped = health?.registered === true && (health.cron === 'inactive' || health.transferSubscriptions === false);
+  const problems = [
+    health?.registered === false && 'Reactive has not picked up this plan yet. This usually takes a few minutes after the Base registration. Refresh to check again.',
+    health?.registered === true && health.cron === 'inactive' && 'The deadline check has stopped, so the claim will not open on its own.',
+    health?.registered === true && health.transferSubscriptions === false && 'Token transfers are not being watched, so they may not count as check-ins. Use Check in instead.',
+    watchStopped && <>Anyone can restore the watch by calling <code>repairSubscriptions</code> with this plan’s address on the Reactscan page linked above.</>,
+    lasnaDebt && <>Clear the unpaid Lasna fees with <strong>cover debt</strong> on the Reactscan page linked above.</>,
+    health?.lowFunds.includes('lasna') && <>Top up the Lasna fee balance with <strong>deposit</strong> on the Reactscan page linked above.</>,
+    vaultsToFund.length > 0 && <>The owner can use <strong>Fund fees</strong> in Plan vaults on {vaultsToFund.map((chain) => networks[chain].label).join(' and ')}.</>,
+  ].filter(Boolean);
   return (
-    <section className="pn-monitor" aria-label="Reactive execution health" aria-busy={checking}>
+    <section className="pn-monitor" aria-label="Reactive automation status" aria-busy={checking}>
       <div className="pn-monitor__head">
         <Radio size={15} aria-hidden />
         {health?.router
-          ? <a className="pn-external" href={addressUrl('lasna', health.router)} target="_blank" rel="noreferrer">{label}<ArrowUpRight size={14} aria-hidden /></a>
-          : <span>{label}</span>}
+          ? <a className="pn-external" href={addressUrl('lasna', health.router)} target="_blank" rel="noreferrer">Automation on Reactive Lasna<ArrowUpRight size={14} aria-hidden /></a>
+          : <span>Automation on Reactive Lasna</span>}
         <span className="pn-status" data-status={state}>{checking ? 'Checking…' : healthLabels[state]}</span>
       </div>
       {!checking && (
         <>
+          <p>{healthSummary[state]}</p>
           <dl className="pn-stats">
-            <div><dt>Plan registration</dt><dd>{health?.registered == null ? 'Unavailable' : health.registered ? 'Registered' : 'Awaiting registration'}</dd></div>
-            <div><dt>Owner transfer subscriptions</dt><dd>{health?.transferSubscriptions == null ? 'Unavailable'
-              : health.transferSubscriptions ? 'All active' : 'Missing or inactive'}</dd></div>
-            <div><dt>Cron subscription</dt><dd>{cron}</dd></div>
-            <div><dt>Contract balance</dt><dd>{reactAmount(health?.balance)}</dd></div>
-            <div><dt>Lasna fee reserve</dt><dd>{reactAmount(health?.funds?.reserve)}</dd></div>
-            <div><dt>Lasna fee debt</dt><dd>{reactAmount(health?.funds?.debt)}</dd></div>
-            <div><dt>Estimated budget for one Lasna reaction</dt><dd>{reactAmount(health?.feeBudgets.lasna)}</dd></div>
+            <div><dt>Plan picked up</dt><dd>{yesNo(health?.registered, 'Yes', 'Not yet')}</dd></div>
+            <div><dt>Transfers count as check-ins</dt><dd>{yesNo(health?.transferSubscriptions, 'Yes', 'Not right now')}</dd></div>
+            <div><dt>Deadline checks</dt><dd>{cron}</dd></div>
           </dl>
-          {lasnaDebt && <p>Use <strong>cover debt</strong> on the linked Reactscan contract page to clear the Lasna debt.</p>}
-          {health?.lowFunds.includes('lasna') && <p>Use <strong>deposit</strong> on the linked Reactscan contract page to add lREACT to the Lasna reserve.</p>}
-          {vaultsToFund.length > 0 && <p>The plan owner can use <strong>Fund fees</strong> in Plan vaults on {vaultsToFund.map((chain) => networks[chain].label).join(' and ')}.</p>}
-          {health?.registered === false && <p>Refresh after Lasna processes the Base registration. If it stays pending, ask the Reactive deployer to check the registry subscription.</p>}
-          {health?.registered === true && (health.cron === 'inactive' || health.transferSubscriptions === false) &&
-            <p>Ask the Reactive deployer to run <code>repairSubscriptions(planAddress)</code> on Lasna, then refresh health.</p>}
-          {state === 'unknown' && <p>Refresh health to retry the network checks.</p>}
+          {problems.length > 0 && <ul className="pn-monitor__issues">{problems.map((problem, index) => <li key={index}>{problem}</li>)}</ul>}
+          {state !== 'healthy' && (
+            <p>If automation is late, the plan still works. Once the waiting period ends, anyone can open the claim from this page.
+              After the review period, anyone can finalize the payout.</p>
+          )}
+          <Disclosure summary="Fee details">
+            <dl className="pn-stats">
+              <div><dt>Contract balance</dt><dd>{reactAmount(health?.balance)}</dd></div>
+              <div><dt>Lasna fee reserve</dt><dd>{reactAmount(health?.funds?.reserve)}</dd></div>
+              <div><dt>Lasna fees owed</dt><dd>{reactAmount(health?.funds?.debt)}</dd></div>
+              <div><dt>Estimated cost of one reaction</dt><dd>{reactAmount(health?.feeBudgets.lasna)}</dd></div>
+            </dl>
+          </Disclosure>
           <div className="pn-monitor__head">
             {lastRead && <span>Last checked <time dateTime={lastRead.toISOString()} title={formatDateTime(lastRead.getTime())}>{formatClock(lastRead.getTime())}</time></span>}
-            {state !== 'healthy' && <Button type="button" variant="ghost" loading={refreshing} onClick={onRefresh}>Refresh health</Button>}
+            {state !== 'healthy' && <Button type="button" variant="ghost" loading={refreshing} onClick={onRefresh}>Refresh</Button>}
           </div>
         </>
       )}
@@ -89,7 +118,9 @@ function ReactiveStatus({ health, checking, refreshing, onRefresh }: {
   );
 }
 
-function Clock({ plan, now, onCheckIn, onFinalize, children }: { plan: Plan; now: number; onCheckIn?: () => void; onFinalize?: () => void; children?: ReactNode }) {
+function Clock({ plan, now, onCheckIn, onFinalize, onOpenClaim, children }: {
+  plan: Plan; now: number; onCheckIn?: () => void; onFinalize?: () => void; onOpenClaim?: () => void; children?: ReactNode;
+}) {
   const reviewing = plan.status === 'review';
   const running = plan.status === 'active' || reviewing;
   const deadline = reviewing ? reviewDeadline(plan) : inactivityDeadline(plan);
@@ -114,6 +145,8 @@ function Clock({ plan, now, onCheckIn, onFinalize, children }: { plan: Plan; now
             <p className="pn-note">{left > 0 ? 'Ends ' + formatDateTime(deadline * 1000) : reviewing ? 'Review period ended.' : 'Waiting period ended.'}</p>
           )}
           {onCheckIn && <Button type="button" icon={reviewing ? <Shield /> : <Hand />} onClick={onCheckIn}>{reviewing ? 'Stop claim' : 'Check in'}</Button>}
+          {onOpenClaim && <p className="pn-note">Reactive should open the claim shortly. If it is late, anyone can open it.</p>}
+          {onOpenClaim && <Button type="button" variant="secondary" onClick={onOpenClaim}>Open the claim</Button>}
           {onFinalize && <Button type="button" variant="secondary" onClick={onFinalize}>Finalize payout</Button>}
         </div>
       </div>
@@ -208,15 +241,27 @@ function submittedActions(plan: Plan) {
     { action: 'confirmClaim', network: 'base', label: 'Contact confirmation' },
     { action: 'cancelPlan', network: 'base', label: 'Plan closure' },
     { action: 'finalizePayout', network: 'base', label: 'Base payout' },
+    { action: 'openClaim', network: 'base', label: 'Claim opening' },
   ];
-  for (const { chain } of plan.vaults) {
+  for (const { chain, tokens } of plan.vaults) {
     const label = chain === 'base' ? 'Base' : 'Unichain';
     actions.push(
       { action: { chain, kind: 'deposit' }, network: chain, label: label + ' deposit' },
       { action: { chain, kind: 'fees' }, network: chain, label: label + ' fee funding' },
       { action: { chain, kind: 'withdraw' }, network: chain, label: label + ' withdrawal' },
     );
-    if (chain === 'unichain') actions.push({ action: { chain, kind: 'withdraw' }, network: 'base', label: 'Unichain withdrawal authorization' });
+    if (chain === 'unichain') {
+      actions.push(
+        { action: { chain, kind: 'withdraw' }, network: 'base', label: 'Unichain withdrawal authorization' },
+        { action: { chain, kind: 'checkIn' }, network: chain, label: 'Unichain check-in' },
+      );
+    }
+    for (const token of tokens ?? []) {
+      actions.push(
+        { action: { chain, kind: 'pledge', token: token.address }, network: chain, label: label + ' ' + token.symbol + ' pledge' },
+        { action: { chain, kind: 'revoke', token: token.address }, network: chain, label: label + ' ' + token.symbol + ' revoke' },
+      );
+    }
   }
   return actions.filter(({ action, network }) => pendingAction(plan, action, network));
 }
@@ -233,6 +278,7 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
   const canManage = owner || !address;
   const canCheckIn = canManage && actionAvailable(plan, 'checkIn', view.now);
   const canFinalize = actionAvailable(plan, 'finalizePayout', view.now);
+  const canOpenClaim = actionAvailable(plan, 'openClaim', view.now);
   const canConfirm = (plan.demo || witness || !address) && plan.status === 'active';
   const pending = submittedActions(plan);
   const distributed = plan.status === 'distributed';
@@ -316,7 +362,8 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
         <>
           <div className="pn-columns">
             <Clock plan={plan} now={view.now} onCheckIn={canCheckIn ? () => openAction('checkIn') : undefined}
-              onFinalize={canFinalize ? () => openAction('finalizePayout') : undefined}>
+              onFinalize={canFinalize ? () => openAction('finalizePayout') : undefined}
+              onOpenClaim={canOpenClaim ? () => openAction('openClaim') : undefined}>
               {showHealth && <ReactiveStatus health={health} checking={monitor.isPending} refreshing={monitor.isFetching}
                 onRefresh={() => { void monitor.refetch(); }} />}
             </Clock>

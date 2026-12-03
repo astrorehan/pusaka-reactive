@@ -1,11 +1,11 @@
-import { Activity, Clock3, GitBranch, Send } from 'lucide-react';
+import { Activity, Boxes, Clock3, GitBranch, Send } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { loops, proofOfLifeNote } from '../../lib/pusaka/loops';
 import { SplitWords } from './motion';
 import { useInView } from './useInView';
 
-const ICONS = { heartbeat: Activity, claim: Clock3, payout: Send, satellite: GitBranch };
-const TITLE = 'Four loops keep the plan running.';
+const ICONS = { vault: Boxes, heartbeat: Activity, claim: Clock3, payout: Send, satellite: GitBranch };
+const TITLE = 'Five loops keep the plan running.';
 
 export function ReactiveLoops() {
   const [ref, seen] = useInView<HTMLElement>(0.08);
@@ -13,7 +13,7 @@ export function ReactiveLoops() {
     <section ref={ref} className="lp-section home-loops" aria-labelledby="home-loops-title">
       <header className="lp-head">
         <h2 id="home-loops-title" className="lp-h2" aria-label={TITLE}><SplitWords text={TITLE} seen={seen} /></h2>
-        <p className="lp-sub">Reactive handles every step. No keeper, relayer or company has to be there when your family needs the plan.</p>
+        <p className="lp-sub">Reactive drives every step with callbacks, so no keeper, relayer or company has to be there. If a step stalls, anyone can move it forward with the public fallbacks below.</p>
       </header>
       <ul className="home-loops__grid">
         {loops.map(({ kind, title, description }) => {

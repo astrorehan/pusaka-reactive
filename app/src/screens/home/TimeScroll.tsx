@@ -36,18 +36,19 @@ const REST_SHIFT = 140;
 const SEED = { x: 854, y: 316 };
 const PERIOD = 180;
 const DAY_MS = 86_400_000;
-/** Scroll distances, in px: a moment of morning, the day, a pause once the time has passed, then dusk into night. */
-const SETTLE = 160;
-const DAY = 1700;
-const PASSED = 220;
-const DUSK = 900;
+/** Scroll distances, in px: a moment of morning, the day, a pause once the time has passed, then dusk into night.
+ * Kept short (about 1,360 px in all) so the pinned scene never feels stuck. */
+const SETTLE = 80;
+const DAY = 760;
+const PASSED = 100;
+const DUSK = 420;
 const PIN = SETTLE + DAY + PASSED + DUSK;
 /** Pusaka starts asking at this point of the day. */
 const NUDGE = 0.45;
 
 const TITLE = 'While you’re here,\nit waits.\nWhen you’re not,\nit pays.';
 const TITLE_TEXT = 'While you’re here, it waits. When you’re not, it pays.';
-const SUB = 'Reactive watches for outgoing transfers of supported tokens across chains. If your waiting time passes in silence, a claim opens and you have a review period to stop it.';
+const SUB = 'Reactive watches Base and Unichain for your outgoing WETH and USDC transfers, vault deposits and check-ins. If your waiting time passes without any of them, a claim opens and you have a review period to stop it.';
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -60,7 +61,7 @@ const smooth = (a: number, b: number, v: number) => {
 function Points({ className = '' }: { className?: string }) {
   return (
     <ul className={`lp-points ${className}`}>
-      <li><span className="lp-points__icon" aria-hidden><Hand /></span>A watched token transfer or manual check-in restarts the waiting time.</li>
+      <li><span className="lp-points__icon" aria-hidden><Hand /></span>An outgoing WETH or USDC transfer, a deposit or a check-in restarts the waiting time.</li>
       <li><span className="lp-points__icon" aria-hidden><Undo2 /></span>A check-in during review cancels the claim.</li>
       <li><span className="lp-points__icon" aria-hidden><Send /></span>Reactive pays every heir across the chains you funded.</li>
     </ul>

@@ -15,6 +15,7 @@ const routes: RouteObject[] = [
       { path: 'plan', handle: { title: 'Find a plan' }, lazy: async () => ({ Component: (await import('./screens/plan/PlanLookup')).PlanLookup }) },
       { path: 'plan/:id/ready', handle: { title: 'Plan ready' }, lazy: async () => ({ Component: (await import('./screens/create/SuccessScreen')).SuccessScreen }) },
       { path: 'plan/:id', handle: { title: 'Inheritance plan' }, lazy: async () => ({ Component: (await import('./screens/plan/PlanScreen')).PlanScreen }) },
+      { path: 'for-me', handle: { title: 'Plans for me' }, lazy: async () => ({ Component: (await import('./screens/forme/ForMeScreen')).ForMeScreen }) },
       { path: 'activity', handle: { title: 'Activity' }, lazy: async () => ({ Component: (await import('./screens/workspace/ActivityScreen')).ActivityScreen }) },
       { path: 'plan/:id/activity', handle: { title: 'Activity' }, lazy: async () => ({ Component: (await import('./screens/workspace/ActivityScreen')).ActivityScreen }) },
       { path: 'heir/:id/:recipient', handle: { title: 'Heir share' }, lazy: async () => ({ Component: (await import('./screens/plan/HeirScreen')).HeirScreen }) },

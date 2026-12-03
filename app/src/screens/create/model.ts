@@ -1,4 +1,4 @@
-import { addressFrom, satelliteFactory } from '../../lib/pusaka/chains';
+import { addressFrom } from '../../lib/pusaka/chains';
 import { demoContacts, demoHeirs } from '../../lib/pusaka/demo';
 import { sharePercent } from '../../lib/format';
 import { availableShares, bequestAmount, MAX_BEQUEST_SHARE, parseFunding, WAD } from '../../lib/pusaka/math';
@@ -69,7 +69,7 @@ export function initialDraft(mode: string | null, demo: boolean): Draft {
     waitUnit: 'days',
     review: '7',
     reviewUnit: 'days',
-    useSatellite: false,
+    useSatellite: true,
     funding: demo ? '0.08' : '',
   };
 }
@@ -177,11 +177,10 @@ export function heirErrors(draft: Draft, resolved: Resolved, owner?: Address) {
   return errors;
 }
 
-export function settingsErrors(draft: Draft, demo: boolean, owner?: Address) {
+export function settingsErrors(draft: Draft, _demo: boolean, owner?: Address) {
   const errors = addressErrors('witness', draft.witnesses, owner);
   if (!periodSeconds(draft.wait, draft.waitUnit)) errors.wait = 'Choose a whole number between one minute and ten years.';
   if (!periodSeconds(draft.review, draft.reviewUnit)) errors.review = 'Choose a whole number between one minute and ten years.';
-  if (draft.useSatellite && !demo && !satelliteFactory) errors.satellite = 'The Unichain vault factory is unavailable in this build.';
   return errors;
 }
 

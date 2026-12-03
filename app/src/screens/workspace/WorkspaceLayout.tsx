@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, ScrollRestoration, useLocation, useMatch, useMatches } from 'react-router-dom';
 import {
-  ArrowUpRight, ChevronRight, CircleHelp, FlaskConical, History, Menu, Moon,
+  ArrowUpRight, ChevronRight, CircleHelp, FlaskConical, History, Inbox, Menu, Moon,
   PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sun, X,
 } from 'lucide-react';
 import { Logo } from '../../components/Logo';
@@ -21,6 +21,7 @@ const NAVIGATION = [
   { path: WORKSPACE_HOME, title: 'My plan', short: 'My plan', icon: ShieldCheck },
   { path: '/new', title: 'Create a plan', short: 'Create', icon: Plus },
   { path: '/plan', title: 'Find a plan', short: 'Find', icon: Search },
+  { path: '/for-me', title: 'Plans for me', short: 'For me', icon: Inbox },
   { path: '/activity', title: 'Activity', short: 'Activity', icon: History },
 ] as const;
 
@@ -47,7 +48,8 @@ function WorkspaceLinks({ current, activity, dock = false, onNavigate }: {
   onNavigate?: () => void;
 }) {
   return (
-    <nav className={dock ? 'pw-dock' : 'pw-nav'} aria-label={dock ? 'Quick navigation' : 'Workspace'}>
+    <nav className={dock ? 'pw-dock' : 'pw-nav'} aria-label={dock ? 'Quick navigation' : 'Workspace'}
+      style={dock ? { gridTemplateColumns: `repeat(${NAVIGATION.length}, minmax(0, 1fr))` } : undefined}>
       {NAVIGATION.map(({ path, title, short, icon: Icon }) => (
         <Link key={path} className={dock ? 'pw-dock-link' : 'pw-nav-link'} to={path === '/activity' ? activity : path}
           aria-current={current === path ? 'page' : undefined} onClick={onNavigate} title={title}>

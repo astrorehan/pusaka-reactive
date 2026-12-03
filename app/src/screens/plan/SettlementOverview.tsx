@@ -10,7 +10,7 @@ import { MAX_BEQUEST_SHARE, reviewDeadline, WAD } from '../../lib/pusaka/math';
 import { heirPath } from '../../lib/pusaka/paths';
 import type { LoopTrace, Plan, Vault } from '../../lib/pusaka/types';
 import { Disclosure } from './bits';
-import { statusLabel } from './planLabels';
+import { heirLabel, statusLabel } from './planLabels';
 import { heirChainPayments, sumKnownAmounts, totalAllocatedEth, vaultBequestPayment } from './payoutMath';
 import { countdown, formatClock, formatDateTime, formatShortDateTime } from './time';
 import { useTimeline } from './usePlan';
@@ -50,7 +50,7 @@ function buildRecipients(plan: Plan): MapRecipient[] {
     const paidShares = heirChainPayments(plan, heir, index).filter((s) => s.settled);
     items.push({
       key: `heir-${index}`,
-      label: heir.name ?? `Heir ${index + 1}`,
+      label: heirLabel(plan, heir),
       shareText: `${sharePercent(heir.share, totalShare)}%`,
       color: heirColor(index),
       address: heir.address,

@@ -1,8 +1,10 @@
 import {
-  decodeFunctionData, isAddressEqual, parseEventLogs, toFunctionSelector, toHex, zeroHash, type Address, type Hash,
+  decodeFunctionData, isAddressEqual, padHex, parseEventLogs, toEventSelector, toFunctionSelector, toHex, zeroHash,
+  type Address, type Hash,
 } from 'viem';
-import { planAbi, reactiveAbi, registryAbi, satelliteAbi } from './abi';
-import { addressFrom, callbackProxies, clients, networks, reactiveContract, registry } from './chains';
+import { planAbi, reactiveAbi, registryAbi, satelliteAbi, satelliteFactoryAbi } from './abi';
+import { addressFrom, callbackProxies, clients, networks, reactiveContract, registry, satelliteFactory } from './chains';
+import { baseLogs } from './baseLogs';
 import { logRanges } from './logRanges';
 import { inactivityDeadline, reviewDeadline } from './math';
 import { recordedLoops, recordedPlan } from './recordedDemo';
@@ -10,6 +12,7 @@ import type { Hop, LoopKind, LoopTrace, Network, Plan } from './types';
 
 const evidenceUrl: string | undefined = import.meta.env.VITE_LOOP_EVIDENCE_URL;
 const selectors = {
+  vault: toFunctionSelector('deployFor(address,bytes32,bytes)'),
   heartbeat: toFunctionSelector('heartbeat(address,uint64,uint256,bytes32)'),
   claim: toFunctionSelector('triggerByInactivity(address,uint64)'),
   payout: toFunctionSelector('finalize(address,uint64)'),
@@ -17,7 +20,7 @@ const selectors = {
 } as const;
 const kinds = Object.keys(selectors) as LoopKind[];
 const originNetworks: Record<LoopKind, readonly Network[]> = {
-  heartbeat: ['base', 'unichain'], claim: ['lasna'], payout: ['lasna'], satellite: ['base'],
+  vault: ['base'], heartbeat: ['base', 'unichain'], claim: ['lasna'], payout: ['lasna'], satellite: ['base'],
 };
 const networkFromId = (id: bigint) => (Object.keys(networks) as Network[]).find((key) => networks[key].chain.id === Number(id));
 const traceId = (kind: LoopKind, hash: Hash) => `${kind}:${hash.toLowerCase()}`;
@@ -30,7 +33,9 @@ function callbackKind(event: ReturnType<typeof parseEventLogs<typeof planAbi>>[n
 
 type EvidenceHop = { chain: Network; hash: Hash };
 type TimedHop = EvidenceHop & Hop;
-type BlockTime = (chain: Network, block: Hash) => Promise<number | null>;
+/** Explorer logs carry no block hash, so a block is identified by hash when known and by number otherwise. */
+type BlockRef = { blockHash: Hash | null; blockNumber: bigint | null };
+type BlockTime = (chain: Network, block: BlockRef) => Promise<number | null>;
 type ReadHop = (hop: EvidenceHop) => Promise<TimedHop>;
 type CallbackTrace = LoopTrace & { callback: TimedHop; after?: number };
 type Queued = { kind: LoopKind; reactive: TimedHop; origin?: EvidenceHop; used?: boolean };
@@ -39,9 +44,11 @@ async function baseCallbacks(plan: Plan, blockTime: BlockTime, readHop: ReadHop)
   const address = plan.vaults[0].address;
   const client = clients.base;
   const tip = await client.getBlockNumber();
-  const logs = (await Promise.all(logRanges('base', tip).map((page) =>
-    client.getContractEvents({ address, abi: planAbi, strict: true, ...page }),
-  ))).flat();
+  const logs = parseEventLogs({ abi: planAbi, strict: true, logs: await baseLogs(address, tip) });
+  const created = logs.find((event) => event.eventName === 'PlanCreated');
+  // The plan is created inside the registration transaction, which is also the origin of the Unichain vault request.
+  const registration: TimedHop | undefined = created
+    ? { chain: 'base', hash: created.transactionHash, timestamp: await blockTime('base', created) } : undefined;
   let lastReviewEnd: number | undefined;
   let lastDeadline: number | undefined;
   const requests = logs.map(async (event): Promise<CallbackTrace | null> => {
@@ -60,9 +67,36 @@ async function baseCallbacks(plan: Plan, blockTime: BlockTime, readHop: ReadHop)
       const chain = networkFromId(event.args.originChainId);
       if (chain) origin = await readHop({ chain, hash: event.args.originTxHash }).catch(() => ({ chain, hash: event.args.originTxHash, timestamp: null }));
     }
-    return { id: traceId(kind, hash), kind, origin, after, callback: { chain: 'base', hash, timestamp: await blockTime('base', event.blockHash) } };
+    return { id: traceId(kind, hash), kind, origin, after, callback: { chain: 'base', hash, timestamp: await blockTime('base', event) } };
   });
-  return (await Promise.all(requests)).filter((trace) => trace !== null);
+  return { traces: (await Promise.all(requests)).filter((trace) => trace !== null), registration };
+}
+
+const vaultCreatedTopic = toEventSelector('VaultCreated(address,address,bytes32,bytes32)');
+
+/** The Unichain transaction in which Reactive's callback created `vault`, or null while it is still pending. */
+async function vaultCreation(vault: Address, blockTime: BlockTime): Promise<TimedHop | null> {
+  if (!satelliteFactory) return null;
+  const factory = satelliteFactory;
+  const query = new URLSearchParams({
+    module: 'logs', action: 'getLogs', address: factory, fromBlock: '0', toBlock: 'latest',
+    topic0: vaultCreatedTopic, topic0_1_opr: 'and', topic1: padHex(vault.toLowerCase() as Address, { size: 32 }),
+  });
+  // The explorer covers the vault's whole history in one request; the RPC fallback only sees the last hour.
+  const fromExplorer = await fetch(`https://unichain-sepolia.blockscout.com/api?${query}`, { signal: AbortSignal.timeout(10_000) })
+    .then(async (response) => {
+      const body: { result?: unknown } = await response.json();
+      if (!response.ok || !Array.isArray(body.result)) throw new Error('Explorer logs unavailable.');
+      const [log] = body.result as { transactionHash: Hash; timeStamp: string }[];
+      return log ? { chain: 'unichain' as const, hash: log.transactionHash, timestamp: Number(BigInt(log.timeStamp)) } : null;
+    }).catch(() => undefined);
+  if (fromExplorer !== undefined) return fromExplorer;
+  const tip = await clients.unichain.getBlockNumber();
+  const logs = (await Promise.all(logRanges('unichain', tip).map((page) => clients.unichain.getContractEvents({
+    address: factory, abi: satelliteFactoryAbi, eventName: 'VaultCreated', args: { vault }, strict: true, ...page,
+  })))).flat();
+  const [event] = logs;
+  return event ? { chain: 'unichain', hash: event.transactionHash, timestamp: await blockTime('unichain', event) } : null;
 }
 
 async function satelliteCallbacks(address: Address, blockTime: BlockTime) {
@@ -74,7 +108,7 @@ async function satelliteCallbacks(address: Address, blockTime: BlockTime) {
   return Promise.all(logs.map(async (event): Promise<CallbackTrace> => ({
     id: traceId('satellite', event.transactionHash),
     kind: 'satellite',
-    callback: { chain: 'unichain', hash: event.transactionHash, timestamp: await blockTime('unichain', event.blockHash) },
+    callback: { chain: 'unichain', hash: event.transactionHash, timestamp: await blockTime('unichain', event) },
   })));
 }
 
@@ -119,7 +153,9 @@ async function reactiveRequests(plan: Plan, blockTime: BlockTime) {
   }
   const requests = queued.flat().flatMap((event) => {
     const kind = kinds.find((item) => selectors[item] === event.args.selector);
-    const destination = plan.vaults.find(({ chain }) => chain === (kind === 'satellite' ? 'unichain' : 'base'));
+    // Vault creation calls the Unichain factory; every other callback goes to one of the plan's vaults.
+    const destination = kind === 'vault' ? (satelliteFactory ? { chain: 'unichain' as const, address: satelliteFactory } : undefined)
+      : plan.vaults.find(({ chain }) => chain === (kind === 'satellite' ? 'unichain' : 'base'));
     if (!kind || !destination || !isAddressEqual(destination.address, event.args.recipient)
       || networks[destination.chain].chain.id !== Number(event.args.chainId)) return [];
     return [{ event, kind }];
@@ -128,7 +164,7 @@ async function reactiveRequests(plan: Plan, blockTime: BlockTime) {
     const hash = event.transactionHash;
     const [origin, timestamp] = await Promise.all([
       (kind === 'heartbeat' ? heartbeatOrigins.get(hash) : undefined) ?? readRequestOrigin(hash, kind),
-      blockTime('lasna', event.blockHash),
+      blockTime('lasna', event),
     ]);
     return { kind, origin, reactive: { chain: 'lasna', hash, timestamp } };
   }));
@@ -156,7 +192,7 @@ async function evidenceTraces(plan: Plan, readHop: ReadHop, signal: AbortSignal)
     const entry = record(item);
     const planAddress = addressFrom(typeof entry.plan === 'string' ? entry.plan : undefined);
     const kind = kinds.find((candidate) => candidate === entry.kind);
-    if (!planAddress || !isAddressEqual(base, planAddress) || !kind || (kind === 'satellite' && !satellite)) return [];
+    if (!planAddress || !isAddressEqual(base, planAddress) || !kind || kind === 'vault' || (kind === 'satellite' && !satellite)) return [];
     const origin = evidenceHop(entry.origin, originNetworks[kind]);
     const reactive = evidenceHop(entry.reactive, ['lasna']);
     const callback = evidenceHop(entry.callback, kind === 'satellite' ? ['unichain'] : ['base']);
@@ -214,11 +250,13 @@ export async function readLiveTimeline(plan: Plan, signal: AbortSignal) {
   const bundled = recorded ? Object.values(recordedLoops) : [];
   if (bundled.length && !evidenceUrl) return { traces: bundled.reverse(), incomplete: false };
   const timeCache = new Map<string, Promise<number | null>>();
-  const blockTime: BlockTime = (chain, blockHash) => {
-    const key = `${chain}:${blockHash}`;
+  const blockTime: BlockTime = (chain, { blockHash, blockNumber }) => {
+    const key = `${chain}:${blockHash ?? blockNumber}`;
     const cached = timeCache.get(key);
     if (cached) return cached;
-    const request = clients[chain].getBlock({ blockHash }).then((block) => Number(block.timestamp)).catch(() => null);
+    const block = blockHash ? clients[chain].getBlock({ blockHash })
+      : blockNumber !== null ? clients[chain].getBlock({ blockNumber }) : Promise.reject(new Error('Unknown block.'));
+    const request = block.then((value) => Number(value.timestamp)).catch(() => null);
     timeCache.set(key, request);
     return request;
   };
@@ -229,7 +267,7 @@ export async function readLiveTimeline(plan: Plan, signal: AbortSignal) {
     if (cached) return cached;
     const request = clients[hop.chain].getTransactionReceipt({ hash: hop.hash }).then(async (receipt) => {
       if (receipt.status !== 'success') throw new Error('The transaction reverted.');
-      return { ...hop, timestamp: await blockTime(hop.chain, receipt.blockHash) };
+      return { ...hop, timestamp: await blockTime(hop.chain, receipt) };
     });
     hopCache.set(key, request);
     return request;
@@ -240,9 +278,12 @@ export async function readLiveTimeline(plan: Plan, signal: AbortSignal) {
     satellite ? satelliteCallbacks(satellite.address, blockTime) : [],
     reactiveRequests(plan, blockTime),
     evidenceTraces(plan, readHop, signal),
+    satellite ? vaultCreation(satellite.address, blockTime) : null,
   ] as const);
-  const [homeResult, satelliteResult, reactiveResult, evidenceResult] = results;
-  const base = homeResult.status === 'fulfilled' ? homeResult.value : [];
+  const [homeResult, satelliteResult, reactiveResult, evidenceResult, vaultResult] = results;
+  const base = homeResult.status === 'fulfilled' ? homeResult.value.traces : [];
+  const registration = homeResult.status === 'fulfilled' ? homeResult.value.registration : undefined;
+  const created = vaultResult.status === 'fulfilled' ? vaultResult.value : null;
   const remote = satelliteResult.status === 'fulfilled' ? satelliteResult.value : [];
   const reactive = reactiveResult.status === 'fulfilled' ? reactiveResult.value : [];
   const evidence = [...bundled, ...(evidenceResult.status === 'fulfilled' ? evidenceResult.value : [])];
@@ -252,6 +293,16 @@ export async function readLiveTimeline(plan: Plan, signal: AbortSignal) {
     if (traces.has(trace.id)) continue;
     const match = trace.kind === 'satellite' && home ? { ...trace, origin: home } : trace;
     traces.set(trace.id, await joinTrace(match, reactive, readHop));
+  }
+
+  if (satellite && registration && !Array.from(traces.values()).some(({ kind }) => kind === 'vault')) {
+    if (created) {
+      const trace: CallbackTrace = { id: traceId('vault', created.hash), kind: 'vault', origin: registration, callback: created };
+      traces.set(trace.id, await joinTrace(trace, reactive, readHop));
+    } else if (satellite.state === 'pending') {
+      const request = reactive.find((candidate) => candidate.kind === 'vault' && candidate.origin?.hash === registration.hash);
+      traces.set('vault:pending', { id: 'vault:pending', kind: 'vault', origin: registration, reactive: request?.reactive });
+    }
   }
 
   if (satellite && home && !Array.from(traces.values()).some(({ kind }) => kind === 'satellite')) {

@@ -13,6 +13,7 @@ import { changeDemo } from '../../lib/pusaka/demo';
 import { parseFunding } from '../../lib/pusaka/math';
 import type { Plan, PlanAction, SatelliteWithdrawal, VaultNetwork } from '../../lib/pusaka/types';
 import { useTransaction } from '../../lib/pusaka/useTransaction';
+import { formatToken } from './planLabels';
 
 export interface SavedAction {
   label: string;
@@ -47,6 +48,11 @@ function actionCopy(plan: Plan, action: PlanAction, network: VaultNetwork) {
       : 'Distribute the Base Sepolia vault to the recipients in the plan.',
     done: 'Base Sepolia payout finalized.',
   };
+  if (action === 'openClaim') return {
+    title: 'Open the claim',
+    description: 'The waiting period ended without a check-in. Reactive normally opens the claim on its own. If that is late, anyone can open it here. The review period then starts, and the owner can still stop the claim.',
+    done: 'Claim opened. The review period has started.',
+  };
   if (action === 'cancelPlan') return {
     title: 'Close this plan?',
     description: plan.vaults.length > 1
@@ -56,6 +62,24 @@ function actionCopy(plan: Plan, action: PlanAction, network: VaultNetwork) {
   };
 
   const name = networks[action.chain].label;
+  if (action.kind === 'checkIn') return {
+    title: 'Check in from Unichain',
+    description: 'Record proof of life on ' + name + '. Reactive relays it to Base Sepolia, where a new waiting period starts.',
+    done: 'Checked in on ' + name + '. Reactive will relay it to Base Sepolia.',
+  };
+  if (action.kind === 'pledge' || action.kind === 'revoke') {
+    const vault = plan.vaults.find(({ chain }) => chain === action.chain);
+    const symbol = vault?.tokens?.find(({ address }) => action.token && isAddressEqual(address, action.token))?.symbol ?? 'token';
+    return action.kind === 'pledge' ? {
+      title: 'Pledge ' + symbol + ' on ' + name,
+      description: 'Your ' + symbol + ' stays in your wallet. At payout the vault collects whatever ' + symbol + ' this wallet holds then. You can revoke at any time before that.',
+      done: symbol + ' pledged on ' + name + '.',
+    } : {
+      title: 'Revoke the ' + symbol + ' pledge',
+      description: 'Set the vault’s allowance back to zero. Your ' + symbol + ' stays in your wallet and is no longer collected at payout.',
+      done: symbol + ' pledge revoked on ' + name + '.',
+    };
+  }
   if (action.kind === 'deposit') return {
     title: 'Deposit ETH',
     description: 'Add test ETH to the estate on ' + name + '.',
@@ -104,11 +128,14 @@ export function ActionSheet({ open, plan, now, action, resumeOn, payoutRecipient
   const form = useId();
   const field = useId();
   const kind = typeof action === 'object' ? action.kind : null;
+  const needsInput = kind === 'deposit' || kind === 'fees' || kind === 'withdraw' || kind === 'recover';
   const vault = typeof action === 'object' ? plan.vaults.find(({ chain }) => chain === action.chain) : undefined;
+  const token = typeof action === 'object' && action.token
+    ? vault?.tokens?.find(({ address: item }) => isAddressEqual(item, action.token!)) : undefined;
   const isOwner = !!address && isAddressEqual(address, plan.owner);
   const contact = !!address && plan.witnesses.some((item) => item.confirmed !== true && isAddressEqual(address, item.address));
   const isRecipient = !!address && !!payoutRecipient && isAddressEqual(address, payoutRecipient);
-  const eligible = plan.demo || (action === 'finalizePayout' ? !!address
+  const eligible = plan.demo || (action === 'finalizePayout' || action === 'openClaim' ? !!address
     : action === 'confirmClaim' ? contact : kind === 'recover' ? isRecipient : isOwner);
   const available = actionNetwork(plan, action) === network && actionAvailable(plan, action, now);
   const canSubmit = !!tx.hash || (eligible && available);
@@ -118,7 +145,7 @@ export function ActionSheet({ open, plan, now, action, resumeOn, payoutRecipient
     setIssue(null);
     let amount: bigint | undefined;
     let recipient: Address | undefined;
-    if (kind && !tx.hash) {
+    if (needsInput && !tx.hash) {
       if (kind === 'recover') {
         recipient = addressFrom(value) ?? undefined;
         if (!recipient) { setIssue('Enter a valid receiving address.'); return; }
@@ -131,7 +158,10 @@ export function ActionSheet({ open, plan, now, action, resumeOn, payoutRecipient
       if (action === 'finalizePayout') return;
       try {
         if (typeof action === 'string') changeDemo(plan.id, action);
-        else if (action.kind !== 'recover') changeDemo(plan.id, { kind: action.kind, chain: action.chain, amount: amount! });
+        else if (action.kind === 'checkIn') changeDemo(plan.id, 'checkIn');
+        else if (action.kind === 'deposit' || action.kind === 'fees' || action.kind === 'withdraw') {
+          changeDemo(plan.id, { kind: action.kind, chain: action.chain, amount: amount! });
+        } else if (action.kind !== 'recover') throw new Error('Token pledges are not simulated in the demo.');
         onSaved({ label: copy.done, network });
       } catch (error) { setIssue(transactionError(error)); }
       return;
@@ -156,7 +186,7 @@ export function ActionSheet({ open, plan, now, action, resumeOn, payoutRecipient
         {tx.busy ? tx.hash ? 'Waiting for confirmation…' : 'Check your wallet…' : button}
       </Button>}>
       <form id={form} className="pn-action-body" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-        {kind && !tx.hash && (
+        {needsInput && !tx.hash && (
           <label className="pn-input" htmlFor={field}>
             <span>{kind === 'recover' ? 'Receiving address' : 'Amount in ETH'}</span>
             <input id={field} value={value} onChange={(event) => setValue(event.target.value)} placeholder={kind === 'recover' ? '0x…' : '0.01'}
@@ -165,6 +195,9 @@ export function ActionSheet({ open, plan, now, action, resumeOn, payoutRecipient
           </label>
         )}
         {kind === 'withdraw' && vault?.balance != null && !tx.hash && <p className="pn-note">{formatEth(vault.balance)} in the vault</p>}
+        {token && token.pledged !== null && !tx.hash && (
+          <p className="pn-note">Pledged now: {formatToken(token.pledged, token.decimals, token.symbol)}</p>
+        )}
         {tx.hash && <a className="pn-external" href={transactionUrl(network, tx.hash)} target="_blank" rel="noreferrer">View submitted transaction <ArrowUpRight size={16} aria-hidden /></a>}
         {!plan.demo && !tx.hash && !address && <WalletChoices />}
         {!plan.demo && !tx.hash && address && !eligible && (

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownToLine, ArrowUpFromLine, Check, Coins, Wallet } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Check, Coins, Hand, Hourglass, Wallet } from 'lucide-react';
 import { formatEther } from 'viem';
 import { Button } from '../../components/Button';
 import { ChainBadge, EthMark } from '../../components/ChainMark';
@@ -7,12 +7,14 @@ import { formatEth } from '../../lib/format';
 import { actionAvailable } from '../../lib/pusaka/actions';
 import { readSatelliteWithdrawal } from '../../lib/pusaka/adapter';
 import { networks } from '../../lib/pusaka/chains';
-import type { Plan, PlanAction, ReactiveHealth, SatelliteWithdrawal, Vault } from '../../lib/pusaka/types';
+import type { Plan, PlanAction, ReactiveHealth, SatelliteWithdrawal, Vault, VaultToken } from '../../lib/pusaka/types';
 import { AddressLabel, TxLink } from './bits';
+import { formatToken } from './planLabels';
 
 function vaultCaption(plan: Plan, vault: Vault) {
   if (vault.state === 'unknown') return 'Vault status unavailable';
   if (vault.state === 'paid') return 'Payout complete';
+  if (vault.state === 'pending') return 'Being created by Reactive';
   if (vault.state === 'released') return 'Available for owner withdrawal';
   if (plan.status === 'distributed') return 'Awaiting Unichain payout';
   if (plan.status === 'closed') return 'Awaiting release on Unichain';
@@ -34,6 +36,48 @@ function WithdrawalStatus({ vault, withdrawal }: { vault: Vault; withdrawal: Sat
         <TxLink network="base" hash={withdrawal.hash}>Base authorization</TxLink>
         {query.data?.hash && <TxLink network="unichain" hash={query.data.hash}>Unichain delivery</TxLink>}
       </div>
+    </div>
+  );
+}
+
+function tokenAmount(token: VaultToken, value: bigint | null) {
+  return value === null ? '—' : formatToken(value, token.decimals, token.symbol);
+}
+
+function TokenRows({ plan, vault, now, canManage, onAction }: {
+  plan: Plan; vault: Vault; now: number; canManage: boolean; onAction(action: PlanAction): void;
+}) {
+  const { chain, tokens } = vault;
+  if (!tokens?.length) return null;
+  let actions = false;
+  const rows = tokens.map((token) => {
+    const pledge = { chain, kind: 'pledge' as const, token: token.address };
+    const revoke = { chain, kind: 'revoke' as const, token: token.address };
+    // Pledge and revoke share the same availability; the allowance decides which one makes sense.
+    const open = canManage && actionAvailable(plan, pledge, now);
+    const canPledge = open && (token.allowance === null || token.allowance === 0n);
+    const canRevoke = open && token.allowance !== 0n;
+    actions ||= canPledge || canRevoke;
+    return (
+      <li key={token.address} className="pn-token">
+        <div className="pn-token__info">
+          <strong>{token.symbol}</strong>
+          <span className="pn-note">In vault <span className="num">{tokenAmount(token, token.balance)}</span></span>
+          <span className="pn-note">Pledged from wallet <span className="num">{tokenAmount(token, token.pledged)}</span></span>
+        </div>
+        {(canPledge || canRevoke) && (
+          <div className="pn-token__actions">
+            {canPledge && <Button type="button" variant="secondary" onClick={() => onAction(pledge)}>Pledge</Button>}
+            {canRevoke && <Button type="button" variant="ghost" onClick={() => onAction(revoke)}>Revoke</Button>}
+          </div>
+        )}
+      </li>
+    );
+  });
+  return (
+    <div className="pn-vault__tokens">
+      <ul aria-label={'Tokens on ' + networks[chain].label}>{rows}</ul>
+      {actions && <p className="pn-note">Pledged tokens stay in your wallet. The vault collects them at payout.</p>}
     </div>
   );
 }
@@ -61,7 +105,9 @@ export function VaultList({ plan, now, canManage, withdrawal, health, checkingHe
           const canDeposit = canManage && actionAvailable(plan, { chain, kind: 'deposit' }, now);
           const canWithdraw = canManage && actionAvailable(plan, { chain, kind: 'withdraw' }, now);
           const canFund = canManage && actionAvailable(plan, { chain, kind: 'fees' }, now);
+          const canCheckIn = canManage && actionAvailable(plan, { chain, kind: 'checkIn' }, now);
           const paid = vault.state === 'paid';
+          const pending = vault.state === 'pending';
           return (
             <li key={chain} className="pn-vault">
               <div className="pn-vault__head">
@@ -70,6 +116,12 @@ export function VaultList({ plan, now, canManage, withdrawal, health, checkingHe
                   <div>
                     <div className="pn-vault__title-row">
                       <strong>{networks[chain].label}</strong>
+                      {pending && (
+                        <span className="pn-vault__pending">
+                          <Hourglass size={11} aria-hidden />
+                          Pending
+                        </span>
+                      )}
                       {paid && (
                         <span className="pn-vault__settled">
                           <Check size={11} aria-hidden />
@@ -96,8 +148,15 @@ export function VaultList({ plan, now, canManage, withdrawal, health, checkingHe
                   </span>
                 )}
               </div>
-              {(canDeposit || canWithdraw || canFund) && (
+              {pending && (
+                <p className="pn-note pn-vault__pending-note">
+                  Reactive is creating this vault on {networks[chain].label}. Its address is final, so it can already receive ETH and tokens. They stay in the vault once it is created.
+                </p>
+              )}
+              <TokenRows plan={plan} vault={vault} now={now} canManage={canManage} onAction={onAction} />
+              {(canDeposit || canWithdraw || canFund || canCheckIn) && (
                 <div className="pn-actions pn-vault__buttons">
+                  {canCheckIn && <Button type="button" variant="secondary" icon={<Hand />} onClick={() => onAction({ chain, kind: 'checkIn' })}>Check in from Unichain</Button>}
                   {canDeposit && <Button type="button" variant="secondary" icon={<ArrowDownToLine />} onClick={() => onAction({ chain, kind: 'deposit' })}>Deposit</Button>}
                   {canWithdraw && <Button type="button" variant="secondary" icon={<ArrowUpFromLine />} onClick={() => onAction({ chain, kind: 'withdraw' })}>Withdraw</Button>}
                   {canFund && <Button type="button" variant="ghost" icon={<Coins />} onClick={() => onAction({ chain, kind: 'fees' })}>Fund fees</Button>}

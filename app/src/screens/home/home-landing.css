@@ -220,4 +220,4 @@
 .home-loops__card p, .home-loops__note { color: var(--text-muted); font-size: var(--text-15); }
 .home-loops__note { max-width: 660px; }
 @media (max-width: 480px) { .home-loops__grid { grid-template-columns: 1fr; } }
-@media (min-width: 1024px) { .home-loops__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .home-loops__grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }

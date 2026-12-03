@@ -22,7 +22,7 @@ const MODES = [
 
 const canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText;
 
-export function StepHeirs({ draft, update, resolved, vis, demo }: Props) {
+export function StepHeirs({ draft, update, resolved, vis }: Props) {
   const { mode } = draft;
   const fr = resolved.faraid;
 
@@ -160,7 +160,7 @@ export function StepHeirs({ draft, update, resolved, vis, demo }: Props) {
         <section className="pw-card" aria-labelledby="heir-details-title">
           <header className="pw-card-heading">
             <div><h2 id="heir-details-title">Heir details</h2><p>Enter the receiving address for each heir. Names are optional.</p></div>
-            {demo && mode !== 'faraid' && <Button type="button" variant="secondary" onClick={() => update(fillExample)}>Fill with example addresses</Button>}
+            {mode !== 'faraid' && <Button type="button" variant="secondary" onClick={() => update(fillExample)}>Fill with example addresses</Button>}
           </header>
           <div className="pw-heir-fields">
             {resolved.heirs.map((heir) => {

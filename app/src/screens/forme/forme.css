@@ -1,0 +1,107 @@
+.fm { max-width: 960px; }
+.fm h2 { font-size: 21px; line-height: 1.25; letter-spacing: -0.03em; font-weight: 650; }
+.fm .pw-empty h2 { font-size: 19px; }
+.fm .pw-empty .wallet { display: flex; justify-content: center; }
+
+.fm-scan { flex-direction: row; align-items: center; gap: 10px; color: var(--text-muted); }
+.fm-spin { flex: none; animation: fm-spin 1.2s linear infinite; }
+@keyframes fm-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fm-spin { animation: none; } }
+
+.fm-scan-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.fm-scan-row .pw-fine { min-width: 0; overflow-wrap: anywhere; }
+
+.fm-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.fm-warning p { min-width: 0; flex: 1 1 220px; }
+
+.fm-list { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.fm-card { gap: 14px; }
+.fm-card-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
+.fm-card-title { display: grid; min-width: 0; gap: 2px; }
+.fm-card-title h2 { overflow-wrap: anywhere; }
+
+.fm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+.fm-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.fm-status:is([data-status='active'], [data-status='distributed']) { background: var(--accent-soft); color: var(--accent-text); }
+.fm-status[data-status='review'] { background: var(--warning-soft); color: var(--warning); }
+
+.fm-roles { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.fm-roles li {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  font-size: 13px;
+  font-weight: 600;
+}
+.fm-roles li[data-role='heir'] { border-color: var(--heir-1); color: var(--heir-1); }
+.fm-roles li[data-role='bequest'] { border-color: var(--gold); color: var(--gold); }
+.fm-roles li[data-role='contact'] { border-color: var(--accent-text); color: var(--accent-text); }
+
+.fm-card .pw-details dd { max-width: 60%; }
+.fm-sub { display: block; margin-top: 2px; color: var(--text-muted); font-size: 13px; font-weight: 450; }
+
+.fm-note {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  text-wrap: pretty;
+}
+
+.fm-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.fm-card .fm-actions { justify-content: flex-start; }
+
+.fm-example {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--pw-radius);
+}
+.fm-example a { color: var(--accent-text); }
+.fm-viewers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fm-viewers button {
+  display: grid;
+  min-width: 0;
+  min-height: 44px;
+  gap: 1px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fm-viewers button span { color: var(--text-muted); font-size: 13px; }
+.fm-viewers button:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+.fm-viewers button[aria-pressed='true'] { border-color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-text); background: var(--accent-soft); }
+
+@media (max-width: 479px) {
+  .fm-card .pw-details > div { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .fm-card .pw-details dd { max-width: 100%; text-align: left; }
+  .fm-card .fm-actions .btn { flex: 1 1 auto; }
+}

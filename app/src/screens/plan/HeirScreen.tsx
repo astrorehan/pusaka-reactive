@@ -15,7 +15,7 @@ import { pendingAction } from '../../lib/pusaka/useTransaction';
 import { Logo } from '../../components/Logo';
 import { ActionSheet, type SavedAction } from './ActionSheet';
 import { ActionResult, TxLink } from './bits';
-import { payoutTiming, statusLabel } from './planLabels';
+import { knownHeirName, payoutTiming, statusLabel } from './planLabels';
 import { PlanMessage } from './PlanMessage';
 import { SharePanel } from './SharePanel';
 import { usePlan } from './usePlan';
@@ -44,6 +44,7 @@ function HeirDetail({ plan, recipient, index, bequest, now, refresh }: {
   const [message, setMessage] = useState<SavedAction | null>(null);
   const [share, setShare] = useState(false);
   const heir = plan.heirs[index];
+  const name = heir ? knownHeirName(plan, heir) : undefined;
   const shareLabel = bequest === MAX_BEQUEST_SHARE ? '⅓' : `${bequest !== undefined ? sharePercent(bequest, WAD)
     : sharePercent(heir.share, plan.heirs.reduce((sum, item) => sum + item.share, 0n))}%`;
   function estimate(balance: bigint) {
@@ -66,7 +67,7 @@ function HeirDetail({ plan, recipient, index, bequest, now, refresh }: {
           <span className="pn-status" data-status={plan.status}>{statusLabel(plan)}</span>
         </div>
         <div className="pn-heir-summary__main">
-          <h1 id="heir-title">{bequest !== undefined ? 'Your bequest' : heir.name ? heir.name + '’s inheritance' : 'Your inheritance'}</h1>
+          <h1 id="heir-title">{bequest !== undefined ? 'Your bequest' : name ? name + '’s inheritance' : 'Your inheritance'}</h1>
           <p className="pn-share-value num">{shareLabel}</p>
           <p className="pn-note">{bequest !== undefined ? 'Your bequest is allocated before the heirs receive their shares.'
             : plan.bequest ? 'Your share of the estate remaining after the bequest.' : 'Your share on each funded chain.'}

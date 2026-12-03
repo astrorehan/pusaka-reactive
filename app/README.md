@@ -32,7 +32,8 @@ Open `/plan/demo` to try the plan controls without a wallet. Simulate a token tr
 | Variable | Purpose |
 | --- | --- |
 | `VITE_REGISTRY_ADDRESS` | Base Sepolia `PusakaRegistry`. Required for live plans. |
-| `VITE_SATELLITE_FACTORY_ADDRESS` | Unichain Sepolia `SatelliteFactory`. Enables linked vault creation. |
+| `VITE_SATELLITE_FACTORY_ADDRESS` | Unichain Sepolia `SatelliteFactory`. Used to show when Reactive created a plan's Unichain vault. |
+| `VITE_REGISTRY_BLOCK` | Block the registry was deployed in. Base Sepolia history (timeline, contact confirmations, plans for me) is read from Blockscout starting there. |
 | `VITE_REACTIVE_ADDRESS` | Lasna `PusakaReactive`. Defaults to the registry’s `reactiveSender()` for live timelines. |
 | `VITE_BASE_RPC_URL` | Optional Base Sepolia RPC override. |
 | `VITE_UNICHAIN_RPC_URL` | Optional Unichain Sepolia RPC override. |

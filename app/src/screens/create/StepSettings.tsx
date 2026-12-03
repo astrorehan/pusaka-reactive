@@ -1,5 +1,4 @@
 import { Button } from '../../components/Button';
-import { satelliteFactory } from '../../lib/pusaka/chains';
 import { proofOfLifeNote } from '../../lib/pusaka/loops';
 import { Field } from './Field';
 import { Toggle } from './Bits';
@@ -77,11 +76,9 @@ export function StepSettings({ draft, update, vis, demo }: Props) {
         <Toggle label="Link a Unichain Sepolia vault" checked={draft.useSatellite}
           onChange={(useSatellite) => update((before) => ({ ...before, useSatellite }))} />
         {draft.useSatellite && (
-          <p className={!demo && !satelliteFactory ? 'cr-field__error' : 'pw-fine'}
-            {...(!demo && !satelliteFactory ? { tabIndex: -1, 'data-problem': true, role: 'alert' } : {})}>
+          <p className="pw-fine">
             {demo ? 'A demo vault will be linked. You can add simulated funds on the plan page.'
-              : satelliteFactory ? 'Your wallet will create the matching vault on Unichain Sepolia before it registers the plan on Base Sepolia.'
-                : 'The Unichain vault factory is unavailable in this build.'}
+              : 'You sign once, on Base Sepolia. The registration fixes the Unichain vault’s address, and Reactive then creates the vault there with the same split. You can fund that address right away.'}
           </p>
         )}
       </section>

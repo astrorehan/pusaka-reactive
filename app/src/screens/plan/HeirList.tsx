@@ -10,6 +10,7 @@ import { MAX_BEQUEST_SHARE, WAD } from '../../lib/pusaka/math';
 import { absolutePlanLink, heirPath } from '../../lib/pusaka/paths';
 import type { Plan } from '../../lib/pusaka/types';
 import { ShareFlower } from '../home/ShareFlower';
+import { knownHeirName } from './planLabels';
 import { heirChainPayments, vaultBequestPayment } from './payoutMath';
 
 export function HeirList({ plan }: { plan: Plan }) {
@@ -25,7 +26,7 @@ export function HeirList({ plan }: { plan: Plan }) {
       </div>
       <div className="pn-heirs__graphic" aria-hidden>
         <ShareFlower
-          heirs={plan.heirs.map(({ share, name }) => ({ share: Number(share), name: name ?? '' }))}
+          heirs={plan.heirs.map((heir) => ({ share: Number(heir.share), name: knownHeirName(plan, heir) ?? '' }))}
           size={distributed ? 114 : 100}
           activeIndex={active}
           bloom
@@ -81,7 +82,8 @@ export function HeirList({ plan }: { plan: Plan }) {
 
       <ul className="pn-rows">
         {plan.heirs.map((heir, index) => {
-          const name = heir.name ?? `Heir ${index + 1}`;
+          const known = knownHeirName(plan, heir);
+          const name = known ?? shortAddress(heir.address);
           const path = heirPath(plan.id, heir.address);
           const chainShares = distributed ? heirChainPayments(plan, heir, index) : [];
           return (
@@ -97,8 +99,8 @@ export function HeirList({ plan }: { plan: Plan }) {
               >
                 <span className="pn-dot" style={{ background: heirColor(index) }} aria-hidden />
                 <span className="pn-heir__who">
-                  <strong>{name}</strong>
-                  <span className="mono muted" title={heir.address}>{shortAddress(heir.address)}</span>
+                  <strong className={known ? undefined : 'mono'} title={known ? undefined : heir.address}>{name}</strong>
+                  {known && <span className="mono muted" title={heir.address}>{shortAddress(heir.address)}</span>}
                   {distributed && chainShares.length > 0 && (
                     <span className="pn-heir__chips">
                       {chainShares.map((entry) => (

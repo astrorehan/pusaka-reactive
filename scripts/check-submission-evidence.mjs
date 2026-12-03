@@ -12,20 +12,22 @@ const { recordedLoops, recordedPlan } = JSON.parse(execFileSync(process.execPath
 ], { encoding: 'utf8' }));
 
 const chains = {
-  base: { name: 'Base Sepolia (84532)', explorers: ['https://sepolia.basescan.org', 'https://base-sepolia.blockscout.com'] },
-  lasna: { name: 'Reactive Lasna (5318007)', explorers: ['https://lasna.reactscan.net'] },
-  unichain: { name: 'Unichain Sepolia (1301)', explorers: ['https://unichain-sepolia.blockscout.com'] },
+  base: { id: 84532, name: 'Base Sepolia (84532)', explorers: ['https://sepolia.basescan.org', 'https://base-sepolia.blockscout.com'] },
+  lasna: { id: 5318007, name: 'Reactive Lasna (5318007)', explorers: ['https://lasna.reactscan.net'] },
+  unichain: { id: 1301, name: 'Unichain Sepolia (1301)', explorers: ['https://unichain-sepolia.blockscout.com'] },
 };
 
 const deployment = [
-  ['PusakaRegistry', 'base', '0x8B0e9d11f4E6a80820a76AC87587645c291182Ba', 'VITE_REGISTRY_ADDRESS'],
+  ['PusakaRegistry', 'base', '0x0BCC409C825232318e24e9cA5203E3D64BD10832', 'VITE_REGISTRY_ADDRESS'],
+  ['PlanDeployer', 'base', '0xe56DF942bb24D2E257207F5fcE5D61FE1f3DB9d4'],
   ['PusakaPlan', 'base', recordedPlan],
-  ['SatelliteFactory', 'unichain', '0x91f31B8Dca5233f0d1f141688F605945fFc8869D', 'VITE_SATELLITE_FACTORY_ADDRESS'],
-  ['SatelliteVault', 'unichain', '0xcc598E896Fc1534d322a57967bAFca7da803229e'],
-  ['PusakaReactive', 'lasna', '0xe5A3d103C18a63619186cbfc0a94CB8A7f0dC49D', 'VITE_REACTIVE_ADDRESS'],
+  ['SatelliteFactory', 'unichain', '0xd0727F792300c8Bd25a29fd00A181297CEcE94E5', 'VITE_SATELLITE_FACTORY_ADDRESS'],
+  ['SatelliteVault', 'unichain', '0xCCBF89B88eFd5975D809408Cc4C7b62BbD1d109D'],
+  ['PusakaReactive', 'lasna', '0xE6d902B18B6F2De6063b54af308F0B4b6AD53538', 'VITE_REACTIVE_ADDRESS'],
 ];
 
 const loops = [
+  { kind: 'vault', table: 'Vault on Unichain', deck: 'Vault on Unichain', video: 'Vault on Unichain' },
   { kind: 'heartbeat', table: 'Proof of life', deck: 'Proof of life', video: 'Proof of life' },
   { kind: 'claim', table: 'Claim', deck: 'Inactivity claim', video: 'Inactivity claim' },
   { kind: 'payout', table: 'Payout', deck: 'Payout on Base', video: 'Base payout' },
@@ -40,7 +42,7 @@ const loops = [
 
 const legs = loops.flatMap((loop) => loop.legs);
 const hashes = new Set(legs.map(({ hash }) => hash.toLowerCase()));
-assert.equal(hashes.size, 11, 'The recorded run must contain 11 distinct transactions');
+assert.equal(hashes.size, 14, 'The recorded run must contain 14 distinct transactions');
 assert.deepEqual(recordedLoops.payout.callback, recordedLoops.satellite.origin,
   'The Base payout callback must also be the Unichain payout origin');
 
@@ -52,7 +54,7 @@ const files = [
 ];
 
 // Include abbreviated IDs so that a stale reference without a link is caught.
-const superseded = /\b0x(?:3a69416d|6958485c|7ea2fcfe|5ce2d7a6|e494417f|b88e8333|c811c6f5|29933022|84aefe04|64eb3b54|8e37aa11|1b11d5f9|a8abc097)/i;
+const superseded = /\b0x(?:7a1e755b|bf5c35ba|3f8433bd|d1c06f66|f3cdce43|81bb9d74|0874cc3f|737df50d|ea430095|ace4f13a|0d9e70d7|3a69416d|6958485c|7ea2fcfe|5ce2d7a6|e494417f|b88e8333|c811c6f5|29933022|84aefe04|64eb3b54|8e37aa11|1b11d5f9|a8abc097)/i;
 
 function links(content) {
   return Array.from(content.matchAll(/\[([^\]\r\n]+)\]\((https?:\/\/[^\s)]+)\)/g), ([, label, href]) => ({
@@ -96,8 +98,7 @@ function checkDeployment(lines, file) {
     for (const { url } of links(rows[0])) {
       const path = url.pathname.toLowerCase();
       const explorerLink = chains[chain].explorers.includes(url.origin) && path === `/address/${address.toLowerCase()}`;
-      const sourcifyLink = chain === 'lasna' && url.origin === 'https://repo.sourcify.dev'
-        && path === `/5318007/${address.toLowerCase()}`;
+      const sourcifyLink = url.origin === 'https://repo.sourcify.dev' && path === `/${chains[chain].id}/${address.toLowerCase()}`;
       assert(explorerLink || sourcifyLink, `${role} must link to ${address} on ${chains[chain].name}`);
     }
     if (file === 'README.md' && config) {
@@ -126,8 +127,8 @@ function checkSubmissionChecklist(content, lines) {
     `Submission checklist must link the ${role} address`);
   }
 
-  assert.match(section, /\*\*Four loop transaction hashes:\*\*/,
-    'Missing four loop transaction hashes checklist entry');
+  assert.match(section, /\*\*Five loop transaction hashes:\*\*/,
+    'Missing five loop transaction hashes checklist entry');
   for (const loop of loops) {
     const row = section.split(/\r?\n/).find((line) => line.includes(`| ${loop.table} |`));
     assert(row, `Submission checklist is missing the ${loop.table} loop`);
@@ -187,7 +188,7 @@ function checkDocument(content, file, layout) {
       'Recording fallbacks', [chains.base.explorers[1]]);
   }
   const expectedCount = legs.length + fallbackCount - (combinedPayout ? 1 : 0);
-  assert.equal(txLinks(content).length, expectedCount, 'Unexpected transaction links outside the four loops');
+  assert.equal(txLinks(content).length, expectedCount, 'Unexpected transaction links outside the five loops');
   if (layout === 'table') checkDeployment(lines, file);
   if (file === 'Preparation/dorahacks-build.md') checkSubmissionChecklist(content, lines);
 }

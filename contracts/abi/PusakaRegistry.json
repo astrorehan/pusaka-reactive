@@ -8,6 +8,21 @@
         "internalType": "address"
       },
       {
+        "name": "deployer_",
+        "type": "address",
+        "internalType": "contract PlanDeployer"
+      },
+      {
+        "name": "satelliteFactory_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "satelliteInitCodeHash_",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
         "name": "baseTokens",
         "type": "address[3]",
         "internalType": "address[3]"
@@ -161,9 +176,19 @@
         "internalType": "bytes32"
       },
       {
-        "name": "satellite",
-        "type": "address",
-        "internalType": "address"
+        "name": "withSatellite",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "satelliteTokens",
+        "type": "address[]",
+        "internalType": "address[]"
+      },
+      {
+        "name": "feeReserve",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [
@@ -174,6 +199,19 @@
       }
     ],
     "stateMutability": "payable"
+  },
+  {
+    "type": "function",
+    "name": "deployer",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract PlanDeployer"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -387,6 +425,99 @@
     "stateMutability": "view"
   },
   {
+    "type": "function",
+    "name": "satelliteAddress",
+    "inputs": [
+      {
+        "name": "planId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "distributionHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "unichainTokens",
+        "type": "address[]",
+        "internalType": "address[]"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "satelliteFactory",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "satelliteInitCodeHash",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "event",
+    "name": "ContactListed",
+    "inputs": [
+      {
+        "name": "plan",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "contact",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "HeirListed",
+    "inputs": [
+      {
+        "name": "plan",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "recipient",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
     "type": "event",
     "name": "PlanRegistered",
     "inputs": [
@@ -454,6 +585,71 @@
     "anonymous": false
   },
   {
+    "type": "event",
+    "name": "SatelliteRequested",
+    "inputs": [
+      {
+        "name": "planId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "owner",
+        "type": "address",
+        "indexed": false,
+        "internalType": "address"
+      },
+      {
+        "name": "split",
+        "type": "tuple",
+        "indexed": false,
+        "internalType": "struct SharesLib.Distribution",
+        "components": [
+          {
+            "name": "heirs",
+            "type": "address[]",
+            "internalType": "address[]"
+          },
+          {
+            "name": "weights",
+            "type": "uint256[]",
+            "internalType": "uint256[]"
+          },
+          {
+            "name": "scale",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "bequest",
+            "type": "tuple",
+            "internalType": "struct SharesLib.Bequest",
+            "components": [
+              {
+                "name": "recipient",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "share",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "unichainTokens",
+        "type": "address[]",
+        "indexed": false,
+        "internalType": "address[]"
+      }
+    ],
+    "anonymous": false
+  },
+  {
     "type": "error",
     "name": "ActivePlanExists",
     "inputs": []
@@ -495,6 +691,11 @@
         "internalType": "uint8"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "InvalidFunding",
+    "inputs": []
   },
   {
     "type": "error",

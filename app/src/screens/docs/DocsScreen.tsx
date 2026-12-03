@@ -3,8 +3,10 @@ import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { HomeFooter } from '../home/HomeFooter';
 import { idFromHash } from './chapters';
+import { Contents } from './Contents';
 import { LoopExplorer } from './LoopExplorer';
 import { Reader } from './Reader';
+import { StoryLine } from './StoryLine';
 import './docs.css';
 
 /**
@@ -57,6 +59,8 @@ export function DocsScreen() {
           </header>
           <LoopExplorer />
         </div>
+        <StoryLine />
+        <Contents />
         <Reader />
       </div>
       <HomeFooter />

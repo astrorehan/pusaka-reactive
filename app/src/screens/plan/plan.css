@@ -270,7 +270,6 @@
 }
 .pn-rows + .btn { margin-top: var(--space-2); }
 
-.pn-heirs__graphic { display: grid; min-height: 96px; place-items: center; margin: -4px 0 10px; background: radial-gradient(ellipse, var(--surface-2), transparent 70%); }
 .pn-split-bar {
   display: flex;
   gap: 3px;
@@ -282,6 +281,7 @@
 }
 .pn-split-bar__seg {
   height: 100%;
+  cursor: default;
   border-radius: var(--radius-full);
   transition: opacity 150ms ease, transform 150ms ease;
 }
@@ -304,7 +304,7 @@
   text-decoration: none;
   border-radius: 10px;
 }
-.pn-heir__link:hover { color: var(--accent-text); background: var(--surface-hover); }
+.pn-heir__link:hover, .pn-heir__link.is-active { color: var(--accent-text); background: var(--surface-hover); }
 .pn-heir__who { display: grid; gap: 2px; font-size: var(--text-15); overflow-wrap: anywhere; }
 .pn-heir__who .mono { font-size: var(--text-13); }
 .pn-heir__chips {

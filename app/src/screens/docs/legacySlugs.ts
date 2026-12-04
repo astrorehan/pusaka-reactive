@@ -1,6 +1,4 @@
-import { redirect, type LoaderFunctionArgs } from 'react-router-dom';
-
-/** The old docs had one page per topic at /docs/:page. Each now lives at an anchor on the one /docs page. */
+/** The old docs had one page per topic at /docs/:page. Each now lives at an anchor on the one docs page. */
 export const LEGACY_SLUGS = new Map<string, string>([
   ['create-a-plan', 'create-a-plan'],
   ['proof-of-life', 'proof-of-life'],
@@ -11,11 +9,12 @@ export const LEGACY_SLUGS = new Map<string, string>([
   ['contracts', 'deployed-contracts'],
 ]);
 
-export function legacyDocsPath(slug: string | undefined) {
+/** The docs section an old topic page maps to, as "#anchor", or "" for the top of the docs. */
+export function legacyDocsHash(slug: string | undefined) {
   const anchor = slug === undefined ? undefined : LEGACY_SLUGS.get(slug);
-  return anchor ? `/docs#${anchor}` : '/docs';
+  return anchor ? `#${anchor}` : '';
 }
 
-export function legacyDocsLoader({ params }: LoaderFunctionArgs) {
-  return redirect(legacyDocsPath(params.page));
+export function legacyDocsPath(slug: string | undefined) {
+  return `/docs${legacyDocsHash(slug)}`;
 }

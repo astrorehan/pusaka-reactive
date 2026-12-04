@@ -4,6 +4,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowUpRight, ChevronDown, LifeBuoy } from 'lucide-react';
+import { DocsLink } from '../../components/DocsLink';
 import { ProofOfLife } from '../../components/ProofOfLife';
 import { FAUCET_URL, REPO_URL, WALLET_INSTALLS } from '../../lib/links';
 import './help.css';
@@ -185,7 +186,7 @@ export function HelpScreen() {
 
       <nav className="help-more" aria-label="More help">
         <Link className="pw-link" to="/demo">Watch the demo</Link>
-        <Link className="pw-link" to="/docs">Technical docs</Link>
+        <DocsLink className="pw-link">Technical docs</DocsLink>
         <External href={REPO_URL}>Source code</External>
       </nav>
     </div>

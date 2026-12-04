@@ -4,6 +4,7 @@ import {
   ArrowUpRight, BookOpen, ChevronRight, FlaskConical, History, Inbox, LifeBuoy, Menu, Moon,
   PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sun, X,
 } from 'lucide-react';
+import { DocsLink } from '../../components/DocsLink';
 import { Logo } from '../../components/Logo';
 import { WalletButton } from '../../components/WalletButton';
 import { useMedia } from '../../components/useMedia';
@@ -92,9 +93,9 @@ function Sidebar({ current, activity, dark, rail = false, drawer = false, deskto
             title="Need help? Plain answers and a glossary" onClick={onNavigate}>
             <LifeBuoy aria-hidden /><span className="pw-nav-label">Need help?</span>
           </Link>
-          <Link to="/docs" className="pw-nav-link" title="Technical docs: contracts, events and Reactive loops" onClick={onNavigate}>
+          <DocsLink className="pw-nav-link" title="Technical docs: contracts, events and Reactive loops" onClick={onNavigate}>
             <BookOpen aria-hidden /><span className="pw-nav-label">Technical docs</span>
-          </Link>
+          </DocsLink>
         </nav>
       </div>
       <div className="pw-sidebar-foot">

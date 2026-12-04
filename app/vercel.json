@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
+  "redirects": [
+    { "source": "/docs", "missing": [{ "type": "host", "value": "docs.pusaka.space" }], "destination": "https://docs.pusaka.space/", "permanent": false },
+    { "source": "/docs/:page", "missing": [{ "type": "host", "value": "docs.pusaka.space" }], "destination": "https://docs.pusaka.space/docs/:page", "permanent": false },
+    { "source": "/how-it-works", "missing": [{ "type": "host", "value": "docs.pusaka.space" }], "destination": "https://docs.pusaka.space/", "permanent": false }
+  ],
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
 }

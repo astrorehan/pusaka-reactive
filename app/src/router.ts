@@ -1,14 +1,27 @@
 import { createBrowserRouter, createHashRouter, redirect, type RouteObject } from 'react-router-dom';
 import { FirstLoad, RouteError } from './components/RouteStates';
 import { BASE } from './lib/asset';
-import { legacyDocsLoader } from './screens/docs/legacySlugs';
+import { ToApp } from './components/ToApp';
+import { docsTarget, leaveFor, onDocsHost } from './lib/site';
+import { legacyDocsHash } from './screens/docs/legacySlugs';
 import { NotFoundScreen } from './screens/NotFoundScreen';
 
-const routes: RouteObject[] = [
-  // Old addresses of the docs: the overview page and one page per topic, now anchors on /docs.
+const hashRouting = import.meta.env.VITE_HASH_ROUTING === '1';
+
+const docsScreen = async () => ({ Component: (await import('./screens/docs/DocsScreen')).DocsScreen });
+
+/** Opens the docs from the app: /docs itself in local development, docs.pusaka.space everywhere else. */
+function docsLoader(slug?: string) {
+  const section = slug === undefined ? (hashRouting ? '' : window.location.hash) : legacyDocsHash(slug);
+  const target = docsTarget(section);
+  return target.internal ? redirect(target.to) : leaveFor(target.href);
+}
+
+const appRoutes: RouteObject[] = [
+  // Old addresses of the docs: the overview page and one page per topic, now anchors on the one docs page.
   // The loaders always redirect, so the empty component never shows.
-  { path: 'how-it-works', loader: () => redirect('/docs'), Component: FirstLoad, HydrateFallback: FirstLoad },
-  { path: 'docs/:page', loader: legacyDocsLoader, Component: FirstLoad, HydrateFallback: FirstLoad },
+  { path: 'how-it-works', loader: () => docsLoader(''), Component: FirstLoad, HydrateFallback: FirstLoad },
+  { path: 'docs/:page', loader: ({ params }) => docsLoader(params.page ?? ''), Component: FirstLoad, HydrateFallback: FirstLoad },
   {
     lazy: async () => ({ Component: (await import('./screens/workspace/WorkspacePlanLayout')).WorkspacePlanLayout }),
     HydrateFallback: FirstLoad,
@@ -33,14 +46,31 @@ const routes: RouteObject[] = [
     ErrorBoundary: RouteError,
     children: [
       { index: true, lazy: async () => ({ Component: (await import('./screens/home/HomeScreen')).HomeScreen }) },
-      { path: 'docs', lazy: async () => ({ Component: (await import('./screens/docs/DocsScreen')).DocsScreen }) },
+      import.meta.env.DEV ? { path: 'docs', lazy: docsScreen }
+        : { path: 'docs', loader: () => docsLoader(), Component: FirstLoad, HydrateFallback: FirstLoad },
       { path: '*', Component: NotFoundScreen },
     ],
   },
 ];
 
+/** docs.pusaka.space: the docs at "/"; any other path is a link into the app, so it opens the same path on www. */
+const docsHostRoutes: RouteObject[] = [
+  { path: 'docs', loader: () => redirect('/'), Component: FirstLoad, HydrateFallback: FirstLoad },
+  { path: 'docs/:page', loader: ({ params }) => redirect('/' + legacyDocsHash(params.page ?? '')), Component: FirstLoad, HydrateFallback: FirstLoad },
+  {
+    lazy: async () => ({ Component: (await import('./components/AppShell')).AppShell }),
+    HydrateFallback: FirstLoad,
+    ErrorBoundary: RouteError,
+    children: [
+      { index: true, lazy: docsScreen },
+      { path: '*', Component: ToApp },
+    ],
+  },
+];
+
 function createAppRouter() {
-  if (import.meta.env.VITE_HASH_ROUTING !== '1') {
+  const routes = onDocsHost ? docsHostRoutes : appRoutes;
+  if (!hashRouting) {
     return createBrowserRouter(routes, { basename: BASE.replace(/\/$/, '') || '/' });
   }
 

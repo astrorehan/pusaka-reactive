@@ -3,8 +3,8 @@
 // app. The steps under the frame advance on their own while in view (a thin line fills under the active one);
 // hovering the section pauses it, and picking a step shows it. Reduced motion: no auto-advance.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Clock3, Hand } from 'lucide-react';
+import { DocsLink } from '../../components/DocsLink';
 import { CountdownRing } from '../plan/CountdownRing';
 import { formatDay } from '../plan/time';
 import { useMedia } from '../../components/useMedia';
@@ -155,7 +155,7 @@ export function StepsFrame() {
       </ol>
 
       <p className="sf-more">
-        <Link to="/docs" className="home-arrowlink">Read the full explanation <ArrowRight aria-hidden /></Link>
+        <DocsLink className="home-arrowlink">Read the full explanation <ArrowRight aria-hidden /></DocsLink>
       </p>
     </section>
   );

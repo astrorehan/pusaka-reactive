@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { DocsLink } from '../../components/DocsLink';
 import { Logo } from '../../components/Logo';
 import { BASE } from '../../lib/asset';
 import { networks } from '../../lib/pusaka/chains';
@@ -23,7 +24,7 @@ export function HomeFooter({ scene = false }: { scene?: boolean }) {
           </div>
           <div className="hfoot__col">
             <p className="hfoot__label">Project</p>
-            <Link to="/docs">Docs</Link>
+            <DocsLink>Docs</DocsLink>
             <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
             <a href={BUILDATHON_URL} target="_blank" rel="noreferrer">Reactive Omni Buildathon</a>
           </div>

@@ -5,9 +5,11 @@ import { Logo } from './Logo';
 import { Popover } from './Popover';
 import { Scrollbar } from './Scrollbar';
 import { DockNav } from './DockNav';
+import { DocsLink } from './DocsLink';
 import { WalletButton } from './WalletButton';
 import { usePillFx } from './pillFx';
 import { HELP_PATH, helpPath, REPO_URL } from '../lib/links';
+import { APP_ORIGIN, onDocsHost } from '../lib/site';
 import { useTheme } from '../lib/useTheme';
 import './shell.css';
 
@@ -26,7 +28,7 @@ function PhoneMenu({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () =
       <Popover id={id} open={open} onClose={() => setOpen(false)} anchorRef={trigger} align="end" label="Menu" className="phone-menu__panel">
         <nav aria-label="Main">
           <ul className="menu-list">
-            <li><NavLink to="/docs" className="menu-item">Docs</NavLink></li>
+            <li><DocsLink nav className="menu-item">Docs</DocsLink></li>
             <li><NavLink to="/demo" className="menu-item">Demo</NavLink></li>
             <li><NavLink to="/plan" className="menu-item">Find a plan</NavLink></li>
             <li><NavLink to="/new" className="menu-item">Create a plan</NavLink></li>
@@ -51,7 +53,8 @@ export function AppShell() {
   const top = useRef<HTMLDivElement>(null);
   const headerSlot = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
-  const home = location.pathname === '/';
+  // On docs.pusaka.space "/" is the docs, not the landing page.
+  const home = !onDocsHost && location.pathname === '/';
   usePillFx();
 
   // On the home page, dock the header seamlessly into a floating frosted pill the exact pixel it reaches top: 12px.
@@ -113,10 +116,17 @@ export function AppShell() {
         <div ref={headerSlot} className="header-slot">
           <header className="header">
             <div className="header__start">
-              <Link to="/" className="brand" aria-label="Pusaka home">
-                <Logo size={26} />
-                <span className="brand__name">Pusaka</span>
-              </Link>
+              {onDocsHost ? (
+                <a href={APP_ORIGIN + '/'} className="brand" aria-label="Pusaka home">
+                  <Logo size={26} />
+                  <span className="brand__name">Pusaka</span>
+                </a>
+              ) : (
+                <Link to="/" className="brand" aria-label="Pusaka home">
+                  <Logo size={26} />
+                  <span className="brand__name">Pusaka</span>
+                </Link>
+              )}
               <Link to={helpPath('test-mode')} className="testnet-badge" title="Test networks: free test money with no real value. Tap to learn more.">Testnets</Link>
             </div>
             <DockNav />

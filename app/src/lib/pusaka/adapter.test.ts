@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { padHex, toEventSelector, zeroAddress, type Address } from 'viem';
+import { encodeAbiParameters, encodeEventTopics, padHex, toEventSelector, zeroAddress, type Address, type Hash } from 'viem';
+import { registryAbi } from './abi';
 
 const addresses = vi.hoisted(() => ({
   router: '0x1000000000000000000000000000000000000001' as Address,
@@ -11,7 +12,7 @@ const addresses = vi.hoisted(() => ({
   token: '0x6000000000000000000000000000000000000006' as Address,
 }));
 const clients = vi.hoisted(() => ({
-  base: { multicall: vi.fn(), getGasPrice: vi.fn() },
+  base: { multicall: vi.fn(), getGasPrice: vi.fn(), waitForTransactionReceipt: vi.fn(), readContract: vi.fn() },
   lasna: { multicall: vi.fn(), getGasPrice: vi.fn(), readContract: vi.fn(), getBalance: vi.fn() },
   unichain: { multicall: vi.fn(), getGasPrice: vi.fn() },
 }));
@@ -23,7 +24,7 @@ vi.mock('./chains', () => ({
 }));
 vi.mock('./wagmi', () => ({ walletConfig: {} }));
 
-const { readPlanMonitoring } = await import('./adapter');
+const { confirmPlan, readPlanMonitoring } = await import('./adapter');
 const baseVault = { chain: 'base' as const, address: addresses.plan, balance: null, state: 'open' as const, paid: null };
 const plan = { owner: addresses.owner, vaults: [baseVault] };
 const cron100 = BigInt(toEventSelector('Cron100(uint256)'));
@@ -141,5 +142,35 @@ describe('readPlanMonitoring', () => {
   it('reports unknown when the router balance is unavailable', async () => {
     clients.lasna.getBalance.mockRejectedValue(new Error('RPC unavailable'));
     expect((await readPlanMonitoring(plan)).state).toBe('unknown');
+  });
+});
+
+describe('confirmPlan', () => {
+  const relayer = '0x7000000000000000000000000000000000000007' as Address;
+  const planId = padHex('0x01');
+  const tokens = [zeroAddress, zeroAddress, zeroAddress] as const;
+
+  beforeEach(() => {
+    const log = {
+      address: addresses.router,
+      topics: encodeEventTopics({ abi: registryAbi, eventName: 'PlanRegistered', args: { plan: addresses.plan, owner: addresses.owner, planId } }),
+      data: encodeAbiParameters(
+        [{ type: 'uint64' }, { type: 'uint64' }, { type: 'uint64' }, { type: 'address' }, { type: 'bytes32' }, { type: 'address[3]' }, { type: 'address[3]' }],
+        [120n, 60n, 1n, zeroAddress, padHex('0x02'), tokens, tokens],
+      ),
+    };
+    // A MetaMask smart account (EIP-7702) has a relayer send the transaction.
+    clients.base.waitForTransactionReceipt.mockResolvedValue({
+      status: 'success', from: relayer, logs: [log], blockNumber: 10n, transactionHash: padHex('0x03'),
+    });
+    clients.base.readContract.mockResolvedValue(addresses.plan);
+  });
+
+  it('accepts a registration relayed for the signing owner', async () => {
+    await expect(confirmPlan(padHex('0x03') as Hash, addresses.owner)).resolves.toMatchObject({ address: addresses.plan, satellite: null });
+  });
+
+  it('rejects a registration for another owner', async () => {
+    await expect(confirmPlan(padHex('0x03') as Hash, relayer)).rejects.toThrow('different wallet');
   });
 });

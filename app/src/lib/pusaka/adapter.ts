@@ -473,7 +473,8 @@ export async function waitForTransaction(network: VaultNetwork, hash: Hash, onRe
   let stopped = false;
   const receipt = await clients[network].waitForTransactionReceipt({
     hash,
-    timeout: 40_000,
+    // Smart accounts (EIP-7702) can wait on a relayer before the transaction reaches a block.
+    timeout: 90_000,
     onReplaced(replacement) {
       stopped = replacement.reason !== 'repriced';
       if (!stopped) onReplacement?.(replacement.transaction.hash);
@@ -494,9 +495,11 @@ export async function confirmPlan(hash: Hash, owner: Address | undefined, onRepl
   const [registration] = parseEventLogs({
     abi: registryAbi, eventName: 'PlanRegistered', logs: receipt.logs.filter((log) => isAddressEqual(log.address, registryAddress)),
   });
-  const signer = owner ?? receipt.from;
-  if (!registration || !isAddressEqual(registration.args.owner, signer)) {
+  if (!registration) {
     throw new Error('The transaction was mined. The registry event could not be decoded. Check the transaction before trying again.');
+  }
+  if (!isAddressEqual(registration.args.owner, owner ?? receipt.from)) {
+    throw new Error('The transaction registered a plan for a different wallet. Reconnect the wallet that signed and open My plan.');
   }
   const address = await clients.base.readContract({
     address: registryAddress, abi: registryAbi, functionName: 'plans', args: [registration.args.planId], blockNumber: receipt.blockNumber,

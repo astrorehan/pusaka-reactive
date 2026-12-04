@@ -1,8 +1,8 @@
-// Pusaka's public domain: the app on www.pusaka.space, the technical docs on docs.pusaka.space. One build serves
+// Pusaka's public domain: the app on pusaka.space, the technical docs on docs.pusaka.space. One build serves
 // both hosts; the docs host shows the docs at "/" and sends every other path back to the app.
 const SITE = 'pusaka.space';
 
-export const APP_ORIGIN = `https://www.${SITE}`;
+export const APP_ORIGIN = `https://${SITE}`;
 export const DOCS_ORIGIN = `https://docs.${SITE}`;
 
 /** This page was served from the docs subdomain. */

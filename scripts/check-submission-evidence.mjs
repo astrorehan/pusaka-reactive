@@ -112,7 +112,7 @@ function checkDeployment(lines, file) {
 function checkSubmissionChecklist(content, lines) {
   const section = videoSection(lines, 'Submission checklist');
   const repository = 'https://github.com/astrorehan/pusaka-reactive';
-  const replay = 'https://www.pusaka.space/demo';
+  const replay = 'https://pusaka.space/demo';
 
   assert.match(section, /\*\*Public repository URL:\*\*/, 'Missing public repository checklist entry');
   assert(links(section).some(({ url }) => url.href === repository),

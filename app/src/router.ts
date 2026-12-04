@@ -53,7 +53,7 @@ const appRoutes: RouteObject[] = [
   },
 ];
 
-/** docs.pusaka.space: the docs at "/"; any other path is a link into the app, so it opens the same path on www. */
+/** docs.pusaka.space: the docs at "/"; any other path is a link into the app, so it opens the same path on pusaka.space. */
 const docsHostRoutes: RouteObject[] = [
   { path: 'docs', loader: () => redirect('/'), Component: FirstLoad, HydrateFallback: FirstLoad },
   { path: 'docs/:page', loader: ({ params }) => redirect('/' + legacyDocsHash(params.page ?? '')), Component: FirstLoad, HydrateFallback: FirstLoad },

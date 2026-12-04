@@ -13,10 +13,10 @@ Forget It track.
 | | |
 |---|---|
 | **Demo video** | [Watch the judge demo](Preparation/demo-video.mp4) · 1 min 37 sec |
-| **Demo replay** | [Open the judge replay](https://www.pusaka.space/demo) · [Read-only recorded plan](https://www.pusaka.space/plan/0xa71f524f9890Acee091A6Ee456792119088d4BAA) |
+| **Demo replay** | [Open the judge replay](https://pusaka.space/demo) · [Read-only recorded plan](https://pusaka.space/plan/0xa71f524f9890Acee091A6Ee456792119088d4BAA) |
 | **Public repository** | [github.com/astrorehan/pusaka-reactive](https://github.com/astrorehan/pusaka-reactive) |
 | **Official deadline** | 5 Dec 2026, 20:00 UTC (6 Dec 2026, 03:00 WIB) |
-| **Web app** | [Open the testnet app](https://www.pusaka.space/) or [run locally](#run-the-app) |
+| **Web app** | [Open the testnet app](https://pusaka.space/) or [run locally](#run-the-app) |
 | **Docs** | [docs.pusaka.space](https://docs.pusaka.space/) |
 | **Deployed contracts** | [below](#deployed-contracts) |
 | **On-chain loops** | [below](#the-reactive-loops) |
@@ -203,8 +203,8 @@ npm run dev
 
 ### Replay the demo
 
-Open the [judge replay](https://www.pusaka.space/demo) to see simulated balances and the
-one-minute flow. Open the [read-only recorded plan](https://www.pusaka.space/plan/0xa71f524f9890Acee091A6Ee456792119088d4BAA)
+Open the [judge replay](https://pusaka.space/demo) to see simulated balances and the
+one-minute flow. Open the [read-only recorded plan](https://pusaka.space/plan/0xa71f524f9890Acee091A6Ee456792119088d4BAA)
 to inspect its real receipts. For local setup, use [Run the app](#run-the-app).
 
 To reproduce the loops live with a testnet wallet:

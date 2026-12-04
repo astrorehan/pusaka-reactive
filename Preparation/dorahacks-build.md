@@ -72,12 +72,12 @@ payout.
   | Cross-chain payout | `0x5b175920f8e4c8f5684abee8a34343b75aac2bd1e0bc349c5ab3c6bbbf5a1c6b` | `0x7209fce95ece041ecf54fd1de6e22a8c735ce7b94d492295d70c543a3d9b37ab` | `0xdf4f8075fb0662d39f8d68afcb829f17d5ec848170169327e2879f5e41a7c053` |
 - [x] **Demo video artifact and duration:** [Preparation/demo-video.mp4](demo-video.mp4), 1 min 37 sec.
 - [x] **Official deadline:** 5 Dec 2026, 20:00 UTC (6 Dec 2026, 03:00 WIB).
-- [x] **Judge replay URL:** [www.pusaka.space/demo](https://www.pusaka.space/demo).
+- [x] **Judge replay URL:** [pusaka.space/demo](https://pusaka.space/demo).
 
 ## Demo
 
-Open the [judge replay](https://www.pusaka.space/demo) for the one-minute flow with simulated
-balances. Inspect the [read-only recorded plan](https://www.pusaka.space/plan/0xa71f524f9890Acee091A6Ee456792119088d4BAA)
+Open the [judge replay](https://pusaka.space/demo) for the one-minute flow with simulated
+balances. Inspect the [read-only recorded plan](https://pusaka.space/plan/0xa71f524f9890Acee091A6Ee456792119088d4BAA)
 for its real receipts. For local setup, use [Quick start](https://github.com/astrorehan/pusaka-reactive#quick-start).
 
 ## Built during the buildathon vs. before

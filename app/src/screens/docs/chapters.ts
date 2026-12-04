@@ -233,6 +233,23 @@ export const CHAPTERS: Chapter[] = [
           { kind: 'note', text: 'If a transfer to an heir fails, for example because the address is a contract that rejects ETH, the vault records the amount as deferred and the heir withdraws it later with `withdrawDeferred()`. One failing heir never blocks the others.' },
         ],
       },
+      {
+        id: 'lost-wallet',
+        title: 'A backup for a lost wallet',
+        blocks: [
+          { kind: 'p', text: 'The same plan can rescue your own funds. Create a plan whose only heir is a second wallet you own, with its recovery phrase kept somewhere else. If you lose the first wallet, it goes quiet, and after the waiting time and the review period both vaults pay the backup wallet.' },
+          { kind: 'p', text: 'Pledged WETH and USDC are rescued too, although they never left the lost wallet. The pledge is an allowance granted while you still had the keys, and at payout each vault collects the smaller of that allowance and your balance with `transferFrom`. Nobody has to sign for the lost wallet again.' },
+          {
+            kind: 'checks',
+            items: [
+              { ok: true, text: 'A lost or forgotten recovery phrase: the wallet goes silent, so the plan pays out.' },
+              { ok: false, text: 'A stolen key. Whoever holds it can withdraw from the vaults and `cancel()` the plan, and every transfer they send restarts the waiting time.' },
+              { ok: false, text: 'Assets outside the plan: NFTs, other tokens, and anything not deposited or pledged.' },
+            ],
+          },
+          { kind: 'note', text: 'Recovery takes the whole waiting time plus the review period. A wallet has one active plan at a time, so a backup plan replaces a family plan; the backup wallet can hold its own plan for the family.' },
+        ],
+      },
     ],
   },
   {

@@ -150,6 +150,24 @@ export function HelpScreen() {
             </p>
           </Question>
 
+          <Question id="lost-wallet" question="What if I lose my wallet?"
+            tech="The backup is an ordinary heir address, so no extra contract is involved. At payout each vault collects the smaller of your allowance and your balance of every pledged token with transferFrom. A revoked allowance or a failing token never blocks the payout.">
+            <p>
+              Pusaka can be your backup too. Create a plan whose only heir is a second wallet you own, with its recovery phrase
+              kept somewhere else. If you ever lose this wallet, it goes quiet, and after the waiting time and the review period
+              the plan sends everything to your backup wallet by itself.
+            </p>
+            <p>
+              That includes the WETH and USDC you pledged, even though they are still in the lost wallet: the pledge already lets
+              the plan collect them at payout, so no one has to sign for the old wallet again.
+            </p>
+            <p>
+              It is made for a lost wallet, not a stolen one. Whoever holds your keys can withdraw from the vaults and close the
+              plan, and every transfer they send restarts the waiting time. A wallet has one plan at a time, so a backup plan takes
+              the place of a family plan; your backup wallet can hold its own plan for your family.
+            </p>
+          </Question>
+
           <Question id="reactive" question="What is Reactive, and who holds my money?"
             tech="PusakaReactive, a contract on Reactive Lasna, subscribes to the plan’s events and runs scheduled checks. Its callbacks are the transactions it makes on Base and Unichain.">
             <p>

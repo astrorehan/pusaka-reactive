@@ -25,6 +25,10 @@ and assets can be spread across chains.
 6. When review ends, Reactive triggers the Base payout, observes the resulting `Distributed` event and triggers the
    Unichain payout. The vaults pay the heirs directly, in ETH and tokens.
 
+The same plan doubles as a backup for a lost wallet: name a second wallet you own as the only heir. Silence pays the
+backup, including pledged WETH and USDC still sitting in the lost wallet, because the allowance was granted while the
+owner still had the keys. It covers lost keys, not stolen ones.
+
 ## How Reactive is used
 
 `PusakaReactive` on Lasna follows plans registered on Base, vault requests, owner activity on both chains, and cron

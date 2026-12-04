@@ -6,7 +6,9 @@
 // The open letter is the real card; the folded paper is drawn over it only while it opens, so the card is never
 // taken apart. Reduced motion: the letters are open from the start.
 import { useId, useState, type CSSProperties } from 'react';
+import { Link } from 'react-router-dom';
 import { Logo } from '../../components/Logo';
+import { helpPath } from '../../lib/links';
 import { useMedia } from '../../components/useMedia';
 import { FamilyFace } from './FamilyCards';
 import { FAMILIES, KAWUNG, TITLE, type Family } from './familyPlans';
@@ -93,7 +95,8 @@ export function SealedLetters() {
         </h2>
         <p className={`lp-sub fade-up${headSeen ? ' is-seen' : ''}`} style={{ animationDelay: '420ms' }}>
           Start with equal shares, choose your own percentages, or use the faraid template. Try a split below and adjust it
-          when you create your plan.
+          when you create your plan. Worried about losing your wallet instead? Name{' '}
+          <Link to={helpPath('lost-wallet')}>your own backup wallet</Link> as the heir.
         </p>
       </header>
       <ul className="fc-grid">

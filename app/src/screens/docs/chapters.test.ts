@@ -36,7 +36,7 @@ describe('docs content', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id).toMatch(/^[a-z]+(-[a-z]+)*$/);
     expect(CHAPTERS.map((chapter) => chapter.num)).toEqual(['01', '02', '03', '04', '05']);
-    expect(SECTIONS).toHaveLength(16);
+    expect(SECTIONS).toHaveLength(17);
   });
 
   it('sends every old docs page to a section that exists', () => {

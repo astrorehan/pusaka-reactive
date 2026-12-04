@@ -49,6 +49,11 @@ anything, and the owner is by definition not around when it happens. So the plan
 
 Steps 2 to 6 are driven by Reactive callbacks.
 
+**Also a backup for a lost wallet.** Make a second wallet you own the only heir. If you lose the first one, it goes
+silent and the plan pays the backup, including pledged WETH and USDC that never left the lost wallet: the allowance
+was granted while you still had the keys, so nobody has to sign for the old wallet again. It covers lost keys, not
+stolen ones: whoever holds a key can withdraw, cancel the plan and reset the clock.
+
 ## The reactive loops
 
 | Loop | Origin event | Reactive (Lasna) | Callback | Tx hashes |

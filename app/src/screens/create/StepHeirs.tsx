@@ -108,6 +108,10 @@ export function StepHeirs({ draft, update, resolved, vis, demo }: Props) {
             </button>
           ))}
         </div>
+        <div className="pw-setup-links">
+          <p className="pw-fine">Worried about losing this wallet instead? Make your own backup wallet the only heir.</p>
+          <HelpLink topic="lost-wallet" newTab>How a backup plan works</HelpLink>
+        </div>
       </section>
 
       {mode === 'faraid' && (

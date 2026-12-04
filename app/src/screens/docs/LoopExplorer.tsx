@@ -2,7 +2,7 @@
 // the route: which chain each hop runs on (Base blue, Reactive's gradient, Unichain pink), and turns orange for a
 // fallback or for activity that does not count. Below it: the facts, the steps and the recorded transactions.
 // The frame is always dark. On a narrow stage the rail turns vertical so every label stays readable.
-import { useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Globe, Play, UserRound, UsersRound } from 'lucide-react';
 import { ChainGlyph } from '../../components/ChainMark';
@@ -70,8 +70,9 @@ function Bank({ side, flow, value, onPick }: {
     <div className={`lx-bank lx-bank--${side}`} role="group" aria-labelledby={id}>
       <p className="docs-kicker" id={id}>{bank.label}</p>
       <div className="lx-options">
-        {bank.choices.map((choice) => (
+        {bank.choices.map((choice, i) => (
           <button key={choice.id} type="button" className="lx-option" aria-pressed={choice.id === value}
+            style={{ '--i': i } as CSSProperties}
             data-warn={choice.warn ? '' : undefined} onClick={() => onPick(choice.id)}>
             <span className="lx-option__dot" aria-hidden />
             <span>
@@ -94,10 +95,10 @@ function Stage({ route, routeKey }: { route: FlowRoute; routeKey: string }) {
         style={{ '--lx-rail': `linear-gradient(var(--lx-dir), ${railGradient(route)})` } as CSSProperties}
         role="img" aria-label={description}>
         <span className="lx-end lx-end--start">
-          <span className="lx-end__badge" data-party={route.from.party} title={PARTY_LABEL[route.from.party]}>
+          <span className="lx-end__badge" key={`from-${routeKey}`} data-party={route.from.party} title={PARTY_LABEL[route.from.party]}>
             <PartyGlyph party={route.from.party} />
           </span>
-          <span className="lx-end__text">{route.from.text}</span>
+          <span className="lx-end__text" key={`from-text-${routeKey}`}>{route.from.text}</span>
         </span>
         <div className="lx-track" aria-hidden>
           <span className="lx-rail" />
@@ -120,13 +121,13 @@ function Stage({ route, routeKey }: { route: FlowRoute; routeKey: string }) {
           </ol>
         </div>
         <span className="lx-end lx-end--end">
-          <span className="lx-end__badge" data-party={route.to.party} title={PARTY_LABEL[route.to.party]}>
+          <span className="lx-end__badge" key={`to-${routeKey}`} data-party={route.to.party} title={PARTY_LABEL[route.to.party]}>
             <PartyGlyph party={route.to.party} />
           </span>
-          <span className="lx-end__text">{route.to.text}</span>
+          <span className="lx-end__text" key={`to-text-${routeKey}`}>{route.to.text}</span>
         </span>
       </div>
-      <figcaption className="lx-caption" aria-live="polite">
+      <figcaption className="lx-caption" aria-live="polite" key={`caption-${routeKey}`}>
         <span>{route.from.text}</span>
         <ArrowRight aria-hidden />
         <span>{route.to.text}</span>
@@ -155,14 +156,65 @@ function Evidence({ flow }: { flow: Flow }) {
 
 export function LoopExplorer() {
   const [index, setIndex] = useState(0);
+  const [dir, setDir] = useState<1 | -1>(1);
   const flow = FLOWS[index];
   const [choice, setChoice] = useState({ left: flow.left.choices[0].id, right: flow.right.choices[0].id });
   const route = flow.resolve(choice.left, choice.right);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const tabList = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLSpanElement>(null);
+  const sizer = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const routeKey = `${flow.id}:${choice.left}:${choice.right}`;
+
+  // The gold pill slides to the selected tab. It is measured, so it follows wrapping and late-loading fonts.
+  useLayoutEffect(() => {
+    const list = tabList.current;
+    const pill = thumb.current;
+    if (!list || !pill) return;
+    const place = () => {
+      const tab = tabs.current[index];
+      if (!tab) return;
+      pill.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`;
+      pill.style.width = `${tab.offsetWidth}px`;
+      pill.style.height = `${tab.offsetHeight}px`;
+    };
+    place();
+    // Let the first placement land without sliding in from the corner.
+    requestAnimationFrame(() => pill.setAttribute('data-ready', ''));
+    const observer = new ResizeObserver(place);
+    observer.observe(list);
+    tabs.current.forEach((tab) => tab && observer.observe(tab));
+    return () => observer.disconnect();
+  }, [index]);
+
+  // The panel's height follows its content, so switching to a taller or shorter loop glides instead of jumping.
+  useLayoutEffect(() => {
+    const box = sizer.current;
+    const inner = panel.current;
+    if (!box || !inner) return;
+    let ready = false;
+    const fit = () => {
+      const next = inner.offsetHeight;
+      if (box.style.height === `${next}px`) return;
+      if (ready) box.setAttribute('data-moving', '');
+      box.style.height = `${next}px`;
+    };
+    const settle = (event: TransitionEvent) => {
+      if (event.target === box && event.propertyName === 'height') box.removeAttribute('data-moving');
+    };
+    fit();
+    requestAnimationFrame(() => { ready = true; });
+    const observer = new ResizeObserver(fit);
+    observer.observe(inner);
+    box.addEventListener('transitionend', settle);
+    return () => { observer.disconnect(); box.removeEventListener('transitionend', settle); };
+  }, []);
 
   function pickTab(next: number, focus = false) {
     const target = FLOWS[next];
+    if (next === index) return;
+    setDir(next > index ? 1 : -1);
     setIndex(next);
     setChoice({ left: target.left.choices[0].id, right: target.right.choices[0].id });
     if (focus) tabs.current[next]?.focus();
@@ -184,7 +236,8 @@ export function LoopExplorer() {
       <div className="lx-frame">
         <img className="lx-frame__art" src={`${BASE}landing/terrace-engraving.webp`} alt="" width={1280} height={853}
           loading="lazy" decoding="async" />
-        <div className="lx-tabs" role="tablist" aria-label="Reactive loops">
+        <div className="lx-tabs" role="tablist" aria-label="Reactive loops" ref={tabList}>
+          <span className="lx-tabs__thumb" ref={thumb} aria-hidden />
           {FLOWS.map((item, i) => (
             <button key={item.id} ref={(node) => { tabs.current[i] = node; }} type="button" role="tab" className="lx-tab"
               id={`lx-tab-${item.id}`} aria-selected={i === index} aria-controls="lx-panel" tabIndex={i === index ? 0 : -1}
@@ -194,31 +247,38 @@ export function LoopExplorer() {
           ))}
         </div>
 
-        <div className="lx-panel" id="lx-panel" role="tabpanel" aria-labelledby={`lx-tab-${flow.id}`}>
-          <div className="lx-grid">
-            <Bank side="left" flow={flow} value={choice.left} onPick={(left) => setChoice({ ...choice, left })} />
-            <Stage route={route} routeKey={routeKey} />
-            <Bank side="right" flow={flow} value={choice.right} onPick={(right) => setChoice({ ...choice, right })} />
-          </div>
-
-          <div className="lx-summary">
-            <div className="lx-facts">
-              <ul className="lx-tags" aria-label="Key facts">
-                {route.tags.map((tag) => <li key={tag.text} className="lx-tag" data-tone={tag.tone}>{tag.text}</li>)}
-              </ul>
-              <ol className="lx-steps">
-                {route.steps.map((step, i) => (
-                  <li key={i}><strong>{step.actor}</strong> <RichText text={step.text} /></li>
-                ))}
-              </ol>
-              <p className="lx-note"><RichText text={route.note} /></p>
+        <div className="lx-sizer" ref={sizer}>
+          <div className="lx-panel" id="lx-panel" role="tabpanel" aria-labelledby={`lx-tab-${flow.id}`} ref={panel}
+            style={{ '--lx-dir-x': dir } as CSSProperties}>
+            <div className="lx-grid">
+              <Bank key={`left-${flow.id}`} side="left" flow={flow} value={choice.left}
+                onPick={(left) => setChoice({ ...choice, left })} />
+              <Stage route={route} routeKey={routeKey} />
+              <Bank key={`right-${flow.id}`} side="right" flow={flow} value={choice.right}
+                onPick={(right) => setChoice({ ...choice, right })} />
             </div>
-            <div className="lx-cta">
-              <Link className="lx-btn lx-btn--primary" to={{ hash: `#${route.spec}` }}>
-                Read the spec <ArrowRight aria-hidden />
-              </Link>
-              <Link className="lx-btn" to="/demo"><Play aria-hidden /> Open the demo</Link>
-              <Evidence flow={flow} />
+
+            <div className="lx-summary">
+              <div className="lx-facts" key={`facts-${routeKey}`}>
+                <ul className="lx-tags" aria-label="Key facts">
+                  {route.tags.map((tag, i) => (
+                    <li key={tag.text} className="lx-tag" data-tone={tag.tone} style={{ '--i': i } as CSSProperties}>{tag.text}</li>
+                  ))}
+                </ul>
+                <ol className="lx-steps">
+                  {route.steps.map((step, i) => (
+                    <li key={i} style={{ '--i': i } as CSSProperties}><strong>{step.actor}</strong> <RichText text={step.text} /></li>
+                  ))}
+                </ol>
+                <p className="lx-note"><RichText text={route.note} /></p>
+              </div>
+              <div className="lx-cta">
+                <Link className="lx-btn lx-btn--primary" to={{ hash: `#${route.spec}` }}>
+                  Read the spec <ArrowRight aria-hidden />
+                </Link>
+                <Link className="lx-btn" to="/demo"><Play aria-hidden /> Open the demo</Link>
+                <Evidence key={`evidence-${flow.id}`} flow={flow} />
+              </div>
             </div>
           </div>
         </div>

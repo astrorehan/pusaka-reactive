@@ -329,10 +329,14 @@
   text-align: center;
 }
 
+/* The plan is the flower on its own, no disc; the beams stop at its edge (FLOWER_GAP in SubakPayout.tsx). */
 .pf-node--source {
   width: 60px;
   height: 60px;
+  background: none;
+  box-shadow: none;
 }
+.pf-node--source .logo { filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.55)); }
 
 
 .pf-source__text {

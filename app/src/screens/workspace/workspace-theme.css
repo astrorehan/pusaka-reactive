@@ -1,4 +1,5 @@
-/* The workspace uses the global tokens, so it follows the same light or dark theme as the landing. */
+/* The workspace uses the global tokens, so it follows the same light or dark theme as the landing. Its look follows
+   the docs: borderless frames lit from above, wells for what sits inside them, translucent pill controls. */
 .pw-app {
   --pw-ledger: #111c2d;
   --pw-ledger-text: #fff8ec;
@@ -12,11 +13,26 @@
   --pw-sidebar-bg: var(--surface);
   --pw-active: #efe2c9;
   --pw-active-text: #131b33;
-  --pw-testnet-bg: #fff3e0;
-  --pw-testnet-bg-hover: #ffeacb;
-  --pw-testnet-border: #f3cf96;
-  --pw-testnet-text: #8f4a00;
-  --pw-testnet-dot: #f28c0f;
+
+  /* One column for every workspace page: the demo's width. */
+  --pw-page: 1320px;
+  /* Frames are lifted by shadow and a top highlight, never by a border. Wells sit inside frames. */
+  --pw-frame: var(--surface);
+  --pw-well: var(--surface-2);
+  --pw-brand: color-mix(in srgb, var(--gold) 12%, var(--surface));
+  --pw-ink: var(--gold);
+  --pw-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 1px 2px rgb(19 27 51 / 0.05), 0 14px 36px -18px rgb(19 27 51 / 0.24);
+  --pw-shadow-float: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 2px 4px rgb(19 27 51 / 0.04), 0 32px 64px -32px rgb(19 27 51 / 0.34);
+  /* Pill controls: a see-through tint of the text colour, so they read on a frame, a well or the page. */
+  --pw-tint: color-mix(in srgb, var(--text) 6%, transparent);
+  --pw-tint-hover: color-mix(in srgb, var(--text) 10%, transparent);
+  --pw-lift: inset 0 1px 0 rgb(255 255 255 / 0.62);
+  --pw-sunk: inset 0 1px 2px rgb(19 27 51 / 0.07);
+  /* The dark panels (countdown, demo stage, loop stage): the docs' loop-explorer frame. */
+  --pw-night-shadow: inset 0 1px 0 rgb(255 248 236 / 0.1), 0 0 0 1px rgb(255 248 236 / 0.05), 0 36px 72px -40px rgb(8 12 22 / 0.75);
+  --pw-radius: 26px;
+  --pw-radius-inner: 18px;
+  --pw-radius-control: 14px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -24,20 +40,34 @@
     --pw-sidebar-bg: #111b2b;
     --pw-active: #f0d6ae;
     --pw-active-text: #201b21;
-    --pw-testnet-bg: rgb(255 170 51 / 0.1);
-    --pw-testnet-bg-hover: rgb(255 170 51 / 0.16);
-    --pw-testnet-border: rgb(255 170 51 / 0.34);
-    --pw-testnet-text: #ffc46b;
-    --pw-testnet-dot: #ffaa33;
+    --pw-shadow: inset 0 1px 0 rgb(255 248 236 / 0.07), 0 1px 2px rgb(0 0 0 / 0.3), 0 18px 44px -22px rgb(0 0 0 / 0.75);
+    --pw-shadow-float: inset 0 1px 0 rgb(255 248 236 / 0.08), 0 2px 6px rgb(0 0 0 / 0.3), 0 36px 72px -34px rgb(0 0 0 / 0.85);
+    --pw-lift: inset 0 1px 0 rgb(255 248 236 / 0.08);
+    --pw-sunk: inset 0 1px 2px rgb(0 0 0 / 0.28);
+    --pw-night-shadow: inset 0 1px 0 rgb(255 248 236 / 0.1), 0 0 0 1px rgb(255 248 236 / 0.06), 0 36px 72px -40px rgb(0 0 0 / 0.9);
   }
 }
 :root[data-theme='dark'] .pw-app {
   --pw-sidebar-bg: #111b2b;
   --pw-active: #f0d6ae;
   --pw-active-text: #201b21;
-  --pw-testnet-bg: rgb(255 170 51 / 0.1);
-  --pw-testnet-bg-hover: rgb(255 170 51 / 0.16);
-  --pw-testnet-border: rgb(255 170 51 / 0.34);
-  --pw-testnet-text: #ffc46b;
-  --pw-testnet-dot: #ffaa33;
+  --pw-shadow: inset 0 1px 0 rgb(255 248 236 / 0.07), 0 1px 2px rgb(0 0 0 / 0.3), 0 18px 44px -22px rgb(0 0 0 / 0.75);
+  --pw-shadow-float: inset 0 1px 0 rgb(255 248 236 / 0.08), 0 2px 6px rgb(0 0 0 / 0.3), 0 36px 72px -34px rgb(0 0 0 / 0.85);
+  --pw-lift: inset 0 1px 0 rgb(255 248 236 / 0.08);
+  --pw-sunk: inset 0 1px 2px rgb(0 0 0 / 0.28);
+  --pw-night-shadow: inset 0 1px 0 rgb(255 248 236 / 0.1), 0 0 0 1px rgb(255 248 236 / 0.06), 0 36px 72px -40px rgb(0 0 0 / 0.9);
+}
+
+/* Inside a dark panel the frame tokens turn to light-on-dark, in both themes. Custom properties resolve where they
+   are declared, so each panel declares its own. */
+.pw-app :is(.pn-clock, .pn-settled, .sim-stage, .le-stage) {
+  --pw-frame: rgb(255 248 236 / 0.06);
+  --pw-well: rgb(255 248 236 / 0.06);
+  --pw-brand: rgb(240 201 142 / 0.14);
+  --pw-ink: #f0c98e;
+  --pw-tint: rgb(255 248 236 / 0.09);
+  --pw-tint-hover: rgb(255 248 236 / 0.15);
+  --pw-lift: inset 0 1px 0 rgb(255 248 236 / 0.1);
+  --pw-sunk: inset 0 1px 2px rgb(0 0 0 / 0.3);
+  --pw-shadow: inset 0 1px 0 rgb(255 248 236 / 0.09), 0 12px 26px -16px rgb(0 0 0 / 0.7);
 }

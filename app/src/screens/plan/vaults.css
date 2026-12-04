@@ -5,8 +5,8 @@
   --vx-uni: #d6079c;
   --vx-react: #1590c9;
   --vx-gap: 56px;
-  /* The stacked link lines up with the chain badges: panel border + padding + half a badge. */
-  --vx-spine: 37px;
+  /* The stacked link lines up with the chain badges: panel padding + half a badge. */
+  --vx-spine: 38px;
   container: vaults / inline-size;
 }
 @media (prefers-color-scheme: dark) {
@@ -32,22 +32,23 @@
   flex-direction: column;
   gap: 18px;
   min-width: 0;
-  padding: 18px;
-  border: 1px solid color-mix(in srgb, var(--vx-tint) 32%, var(--border));
-  border-radius: 14px;
+  padding: 20px;
+  border-radius: 22px;
+  /* No border: the chain's colour glows in from the top corner of a lit well. */
   background:
     radial-gradient(120% 85% at 0% 0%, color-mix(in srgb, var(--vx-tint) 15%, transparent), transparent 64%),
     color-mix(in srgb, var(--vx-tint) 3%, var(--surface-2));
+  box-shadow: var(--pw-lift), 0 1px 2px rgb(19 27 51 / 0.04);
   container: safe / inline-size;
 }
 .vx-safe[data-chain='unichain'] { --vx-tint: var(--vx-uni); }
-.vx-safe[data-state='pending'] { border-style: dashed; }
-.vx-safe[data-state='paid'] { border-color: color-mix(in srgb, var(--gold) 42%, var(--border)); }
+.vx-safe[data-state='pending'] { outline: 1.5px dashed color-mix(in srgb, var(--vx-tint) 40%, var(--border)); outline-offset: -1.5px; }
+.vx-safe[data-state='paid'] { box-shadow: var(--pw-lift), inset 0 0 0 1.5px color-mix(in srgb, var(--gold) 42%, transparent); }
 .vx-safe[data-state='unknown'] { --vx-tint: var(--text-muted); }
 
 .vx-safe__head { display: flex; align-items: center; gap: 12px; }
 .vx-safe__title { flex: 1; min-width: 0; }
-.vx-safe__title h3 { font-size: var(--text-16); font-weight: 650; letter-spacing: -0.015em; }
+.vx-safe__title h3 { font-size: var(--text-16); font-weight: 600; letter-spacing: -0.02em; }
 .vx-safe__title p { color: var(--text-muted); font-size: var(--text-13); }
 .vx-chip {
   flex: none;
@@ -74,8 +75,8 @@
   align-items: center;
   gap: 9px;
   font-size: clamp(28px, 9cqi, 38px);
-  font-weight: 600;
-  letter-spacing: -0.045em;
+  font-weight: 560;
+  letter-spacing: -0.05em;
   line-height: 1.1;
 }
 .vx-amount > svg { flex: none; width: 0.62em; height: 0.62em; }

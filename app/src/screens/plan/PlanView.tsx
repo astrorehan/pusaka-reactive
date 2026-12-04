@@ -10,7 +10,7 @@ import { actionAvailable } from '../../lib/pusaka/actions';
 import { readPlanMonitoring, transactionError } from '../../lib/pusaka/adapter';
 import { addressUrl, networks } from '../../lib/pusaka/chains';
 import { changeDemo, resetExample } from '../../lib/pusaka/demo';
-import { proofOfLifeNote } from '../../lib/pusaka/loops';
+import { latestTrace, proofOfLifeNote } from '../../lib/pusaka/loops';
 import { inactivityDeadline, reviewDeadline } from '../../lib/pusaka/math';
 import type { Plan, PlanAction, ReactiveHealth, ReactiveHealthState, SatelliteWithdrawal, VaultNetwork } from '../../lib/pusaka/types';
 import { pendingAction } from '../../lib/pusaka/useTransaction';
@@ -20,10 +20,11 @@ import { CountdownRing } from './CountdownRing';
 import { HeirList } from './HeirList';
 import { PlanTimeline } from './LoopTimeline';
 import { statusLabel } from './planLabels';
+import { ReactivePulse } from './ReactivePulse';
 import { SettlementOverview } from './SettlementOverview';
 import { SharePanel } from './SharePanel';
 import { countdown, formatClock, formatDateTime } from './time';
-import type { usePlan } from './usePlan';
+import { useTimeline, type usePlan } from './usePlan';
 import { VaultList } from './VaultList';
 
 const healthLabels: Record<ReactiveHealthState, string> = {
@@ -288,6 +289,11 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
     enabled: showHealth, refetchInterval: 20_000, retry: false, networkMode: 'always',
   });
   const health = monitor.isError ? undefined : monitor.data;
+  // Shares its cache with the loop timeline below, so the strip and the timeline never disagree.
+  const timeline = useTimeline(plan);
+  const traces = view.simulated?.traces ?? timeline.data?.traces ?? [];
+  const latest = latestTrace(traces);
+  const vaultTrace = traces.find((trace) => trace.kind === 'vault');
 
   function closeDialog() { setDialog((previous) => previous && { ...previous, open: false }); }
   function openAction(action: PlanAction, resumeOn?: VaultNetwork) {
@@ -353,7 +359,7 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
           <div className="pn-columns pn-columns--settled">
             <HeirList plan={plan} />
             <div className="pn-stack">
-              <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} onAction={openAction} />
+              <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} vaultTrace={vaultTrace} onAction={openAction} />
               <TrustedContacts plan={plan} canConfirm={canConfirm} onConfirm={() => openAction('confirmClaim')} />
             </div>
           </div>
@@ -364,13 +370,14 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
             <Clock plan={plan} now={view.now} onCheckIn={canCheckIn ? () => openAction('checkIn') : undefined}
               onFinalize={canFinalize ? () => openAction('finalizePayout') : undefined}
               onOpenClaim={canOpenClaim ? () => openAction('openClaim') : undefined}>
+              {latest && <ReactivePulse key={latest.id} trace={latest} demo={plan.demo} owner={owner} />}
               {showHealth && <ReactiveStatus health={health} checking={monitor.isPending} refreshing={monitor.isFetching}
                 onRefresh={() => { void monitor.refetch(); }} />}
             </Clock>
             <HeirList plan={plan} />
           </div>
           <div className="pn-columns">
-            <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} onAction={openAction}
+            <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} vaultTrace={vaultTrace} onAction={openAction}
               health={showHealth ? health : undefined} checkingHealth={showHealth && monitor.isPending} />
             <TrustedContacts plan={plan} canConfirm={canConfirm} onConfirm={() => openAction('confirmClaim')} />
           </div>

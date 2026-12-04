@@ -90,13 +90,18 @@ async function vaultCreation(vault: Address, blockTime: BlockTime): Promise<Time
       const [log] = body.result as { transactionHash: Hash; timeStamp: string }[];
       return log ? { chain: 'unichain' as const, hash: log.transactionHash, timestamp: Number(BigInt(log.timeStamp)) } : null;
     }).catch(() => undefined);
-  if (fromExplorer !== undefined) return fromExplorer;
-  const tip = await clients.unichain.getBlockNumber();
-  const logs = (await Promise.all(logRanges('unichain', tip).map((page) => clients.unichain.getContractEvents({
-    address: factory, abi: satelliteFactoryAbi, eventName: 'VaultCreated', args: { vault }, strict: true, ...page,
-  })))).flat();
-  const [event] = logs;
-  return event ? { chain: 'unichain', hash: event.transactionHash, timestamp: await blockTime('unichain', event) } : null;
+  if (fromExplorer) return fromExplorer;
+  const fromRpc = async (): Promise<TimedHop | null> => {
+    const tip = await clients.unichain.getBlockNumber();
+    const logs = (await Promise.all(logRanges('unichain', tip).map((page) => clients.unichain.getContractEvents({
+      address: factory, abi: satelliteFactoryAbi, eventName: 'VaultCreated', args: { vault }, strict: true, ...page,
+    })))).flat();
+    const [event] = logs;
+    return event ? { chain: 'unichain', hash: event.transactionHash, timestamp: await blockTime('unichain', event) } : null;
+  };
+  // The explorer can trail the chain by a few seconds, so a vault Reactive created moments ago is looked up in the
+  // RPC's recent window too. When the explorer answered, an RPC failure only means "not found yet".
+  return fromExplorer === null ? fromRpc().catch(() => null) : fromRpc();
 }
 
 async function satelliteCallbacks(address: Address, blockTime: BlockTime) {

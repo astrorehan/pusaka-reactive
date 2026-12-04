@@ -1,4 +1,9 @@
-import type { LoopKind } from './types';
+import type { LoopKind, LoopTrace } from './types';
+
+/** The newest loop, finished or still in flight. Timelines list their traces newest first. */
+export function latestTrace(traces: readonly LoopTrace[]) {
+  return traces.find((trace) => trace.origin || trace.reactive || trace.callback) ?? null;
+}
 
 export const loops = [
   {

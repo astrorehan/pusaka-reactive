@@ -67,7 +67,8 @@ function buildRecipients(plan: Plan): MapRecipient[] {
     ...visible,
     {
       key: 'overflow',
-      label: `+${overflowCount} more ${overflowCount === 1 ? 'recipient' : 'recipients'}`,
+      // Short enough for the recipient card, which trims labels past 15 characters.
+      label: `+${overflowCount} more`,
       shareText: 'See list',
       color: 'var(--pw-ledger-tint)',
       totalAmount: null,

@@ -1,0 +1,175 @@
+/* "Latest from Reactive" strip in the countdown card. Uses the card's ledger variables, so it follows the card. */
+.rp {
+  display: grid;
+  gap: 12px;
+  margin-bottom: var(--space-3);
+  padding: 14px 16px 15px;
+  border: 1px solid rgb(145 230 215 / 0.24);
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgb(98 208 255 / 0.1), transparent 55%),
+    rgb(14 24 40 / 0.72);
+  box-shadow: inset 0 1px 0 rgb(255 248 236 / 0.07);
+  animation: rise-in 420ms var(--ease-out) both;
+}
+
+.rp[data-state='flight'] { border-color: rgb(240 201 142 / 0.34); }
+
+.rp__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.rp__eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+
+.rp__title { font-size: var(--text-13); font-weight: 600; color: var(--text); }
+
+.rp__total {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgb(145 230 215 / 0.34);
+  background: rgb(24 60 59 / 0.65);
+  color: #91e6d7;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rp__total--flight {
+  border-color: rgb(240 201 142 / 0.4);
+  background: rgb(59 45 33 / 0.72);
+  color: #ffe0ad;
+}
+
+.rp__rail {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The beam between the first and last medallion, drawn left to right when the strip appears. */
+.rp__rail::before {
+  content: '';
+  position: absolute;
+  top: 18px;
+  left: calc(100% / 6);
+  right: calc(100% / 6);
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #60a5fa, #62d0ff 50%, #91e6d7);
+  transform-origin: left center;
+  animation: rp-draw 720ms var(--ease-out) 120ms both;
+}
+
+.rp[data-state='flight'] .rp__rail::before { background: linear-gradient(90deg, #60a5fa, #f0c98e 60%, rgb(255 224 173 / 0.25)); }
+
+.rp__hop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+  padding-inline: 4px;
+  text-align: center;
+}
+
+.rp__gap {
+  position: absolute;
+  top: 18px;
+  left: 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgb(145 230 215 / 0.35);
+  background: #132138;
+  color: #91e6d7;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 5px 14px -4px rgb(0 0 0 / 0.55);
+}
+
+.rp__medallion {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid rgb(255 248 236 / 0.22);
+  background: #152238;
+  box-shadow: inset 0 1px 0 rgb(255 248 236 / 0.16), 0 8px 18px -8px rgb(0 0 0 / 0.7);
+  animation: pop-in 460ms var(--ease-spring) both;
+}
+
+.rp__hop:nth-child(2) .rp__medallion { animation-delay: 160ms; }
+.rp__hop:nth-child(3) .rp__medallion { animation-delay: 320ms; }
+
+.rp__medallion[data-chain='base'] { border-color: rgb(96 165 250 / 0.6); background: radial-gradient(circle at 35% 30%, rgb(0 82 255 / 0.34), #121f35 72%); }
+.rp__medallion[data-chain='lasna'] { border-color: rgb(98 208 255 / 0.62); background: radial-gradient(circle at 35% 30%, rgb(60 46 255 / 0.38), #121f35 72%); }
+.rp__medallion[data-chain='unichain'] { border-color: rgb(245 13 180 / 0.6); background: radial-gradient(circle at 35% 30%, rgb(245 13 180 / 0.3), #121f35 72%); }
+
+.rp__hop[data-pending] .rp__medallion { border-style: dashed; opacity: 0.55; }
+.rp__hop[data-working] .rp__medallion { opacity: 1; animation: pop-in 460ms var(--ease-spring) both, rp-pulse 1.6s ease-out 500ms infinite; }
+
+.rp__stage {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.rp__hop[data-pending] .rp__stage { color: var(--text-muted); }
+
+.rp__meta {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.rp__meta .pn-external { font-size: inherit; }
+
+.rp__line {
+  margin: 0;
+  font-size: var(--text-13);
+  line-height: 1.45;
+  color: var(--text);
+  text-wrap: pretty;
+}
+
+@keyframes rp-draw { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes rp-pulse {
+  from { box-shadow: 0 0 0 0 rgb(240 201 142 / 0.5); }
+  to { box-shadow: 0 0 0 12px rgb(240 201 142 / 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp, .rp__rail::before, .rp__medallion, .rp__hop[data-working] .rp__medallion { animation: none; }
+}

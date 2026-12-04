@@ -7,18 +7,30 @@ import { formatEth } from '../../lib/format';
 import { actionAvailable } from '../../lib/pusaka/actions';
 import { readSatelliteWithdrawal } from '../../lib/pusaka/adapter';
 import { networks } from '../../lib/pusaka/chains';
-import type { Plan, PlanAction, ReactiveHealth, SatelliteWithdrawal, Vault, VaultToken } from '../../lib/pusaka/types';
+import type { LoopTrace, Plan, PlanAction, ReactiveHealth, SatelliteWithdrawal, Vault, VaultToken } from '../../lib/pusaka/types';
 import { AddressLabel, TxLink } from './bits';
 import { formatToken } from './planLabels';
 
-function vaultCaption(plan: Plan, vault: Vault) {
+/**
+ * Seconds from the Base registration to the Unichain transaction in which Reactive created the vault. Only a loop
+ * with its Lasna request counts, so a vault the owner created by hand is never credited to Reactive.
+ */
+function buildSeconds(trace?: LoopTrace) {
+  const from = trace?.origin?.timestamp;
+  const to = trace?.callback?.timestamp;
+  return trace?.reactive && from != null && to != null && to >= from ? to - from : null;
+}
+
+function vaultCaption(plan: Plan, vault: Vault, vaultTrace?: LoopTrace) {
   if (vault.state === 'unknown') return 'Vault status unavailable';
   if (vault.state === 'paid') return 'Payout complete';
   if (vault.state === 'pending') return 'Being created by Reactive';
   if (vault.state === 'released') return 'Available for owner withdrawal';
   if (plan.status === 'distributed') return 'Awaiting Unichain payout';
   if (plan.status === 'closed') return 'Awaiting release on Unichain';
-  return vault.chain === 'base' ? 'Home vault' : 'Linked vault';
+  if (vault.chain === 'base') return 'Home vault';
+  const seconds = buildSeconds(vaultTrace);
+  return seconds === null ? 'Linked vault' : `Built by Reactive ${seconds} s after the Base registration`;
 }
 
 function WithdrawalStatus({ vault, withdrawal }: { vault: Vault; withdrawal: SatelliteWithdrawal }) {
@@ -89,10 +101,12 @@ interface Props {
   withdrawal: SatelliteWithdrawal | null;
   health?: ReactiveHealth;
   checkingHealth?: boolean;
+  /** The "Vault on Unichain" loop, which dates the vault's creation by Reactive. */
+  vaultTrace?: LoopTrace;
   onAction(action: PlanAction): void;
 }
 
-export function VaultList({ plan, now, canManage, withdrawal, health, checkingHealth, onAction }: Props) {
+export function VaultList({ plan, now, canManage, withdrawal, health, checkingHealth, vaultTrace, onAction }: Props) {
   return (
     <section className="pn-card pn-vaults" aria-labelledby="vaults-title">
       <div className="pn-card-head"><h2 id="vaults-title">Plan vaults</h2><Wallet size={20} aria-hidden /></div>
@@ -129,7 +143,7 @@ export function VaultList({ plan, now, canManage, withdrawal, health, checkingHe
                         </span>
                       )}
                     </div>
-                    <p className="pn-note">{vaultCaption(plan, vault)}</p>
+                    <p className="pn-note">{vaultCaption(plan, vault, vaultTrace)}</p>
                   </div>
                 </div>
                 <div className="pn-vault__amount">

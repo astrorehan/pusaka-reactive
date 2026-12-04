@@ -44,7 +44,7 @@ Open `/plan/demo` to try the plan controls without a wallet. Simulate a token tr
 Use a browser-injected wallet such as MetaMask or Rabby with test ETH on the chains you fund. The wizard deploys an optional satellite first, then registers and funds the Base plan. The same salt links both deployments. An optional bequest reserves up to one third of each funded vault before the heirs split the rest. Deposit test ETH and fund the separate callback reserve on each vault from the plan page. Names entered during live creation appear in the wizard and its confirmation. Fund the Lasna contract as part of contract deployment.
 
 For Vercel, set the project root to `app`. The SPA rewrite in `vercel.json` also serves direct plan and heir links.
-The public GitHub Pages build uses `#/` URLs so shared links load directly on the static host. [Open Pusaka](https://astrorehan.github.io/pusaka-reactive/)
+Production runs on Vercel at [www.pusaka.space](https://www.pusaka.space/), with the docs on [docs.pusaka.space](https://docs.pusaka.space/) from the same build. The GitHub Pages mirror uses `#/` URLs so shared links load directly on the static host.
 
 ## Contract integration
 

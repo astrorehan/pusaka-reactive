@@ -64,9 +64,9 @@ const GROUPS: { title: string; kind: 'cheat' | 'stall'; cases: Case[] }[] = [
       {
         title: 'Reactive goes quiet',
         icon: WifiOff,
-        event: 'The waiting time ended 2 hours ago. No callback yet.',
-        reply: 'Anyone can call triggerPublic() now and finalizePublic() after the review. Early or repeated calls change nothing.',
-        card: { label: 'Family plan', badge: 'Claim open', tone: 'ok', big: '7', unit: 'review days left', line: 'Opened by a public call.', meta: ['Opened with', 'triggerPublic()'] },
+        event: 'The waiting time ended 2 hours ago, and Reactive hasn’t acted: no callback yet.',
+        reply: 'Anyone, even an heir, can continue from the plan page: triggerPublic() now, finalizePublic() after review. Early or repeated calls change nothing.',
+        card: { label: 'Family plan', badge: 'Countdown', tone: 'ok', big: '7', unit: 'review days left', line: 'Started from the plan page by anyone.', meta: ['Started with', 'triggerPublic()'] },
       },
       {
         title: 'The Unichain vault never appears',
@@ -76,10 +76,10 @@ const GROUPS: { title: string; kind: 'cheat' | 'stall'; cases: Case[] }[] = [
         card: { label: 'Unichain vault', badge: 'Created', tone: 'ok', line: 'The same split at the same address.', meta: ['Address', 'Fixed on Base'] },
       },
       {
-        title: 'A subscription drops',
+        title: 'Reactive stops watching',
         icon: Unplug,
-        event: 'A Reactive subscription for this plan failed.',
-        reply: 'Anyone can call repairSubscriptions() for the plan. Calling it again changes nothing.',
+        event: 'Reactive stopped watching this plan: a subscription failed.',
+        reply: 'Anyone can restart it with repairSubscriptions() on Reactive’s explorer. Calling it again changes nothing.',
         card: { label: 'Reactive', badge: 'Watching', tone: 'ok', line: 'The plan’s subscriptions are back.', meta: ['Restored with', 'repairSubscriptions()'] },
       },
       {
@@ -112,8 +112,8 @@ export function SafetySection() {
       <header className="lp-head">
         <h2 id="sg-title" className="lp-h2" aria-label={TITLE}><SplitWords text={TITLE} seen={seen} /></h2>
         <p className={`lp-sub fade-up${seen ? ' is-seen' : ''}`} style={{ animationDelay: '300ms' }}>
-          Someone may try to keep a plan alive or rush its payout, and automation can stall. Pick a case to see what the
-          contracts do.
+          Someone may try to keep a plan alive or rush its payout, and automation can stall. Pick a case to see how the
+          plan protects itself, and what its contracts do.
         </p>
       </header>
 

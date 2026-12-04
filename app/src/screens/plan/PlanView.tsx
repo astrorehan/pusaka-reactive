@@ -6,11 +6,13 @@ import { useConnection } from 'wagmi';
 import { formatEther, isAddressEqual, type Hash } from 'viem';
 import { Button } from '../../components/Button';
 import { ChainPill } from '../../components/ChainMark';
+import { HelpLink } from '../../components/HelpLink';
+import { PROOF_TECH, ProofOfLife } from '../../components/ProofOfLife';
 import { actionAvailable } from '../../lib/pusaka/actions';
 import { readPlanMonitoring, transactionError } from '../../lib/pusaka/adapter';
 import { addressUrl, networks } from '../../lib/pusaka/chains';
 import { changeDemo, resetExample } from '../../lib/pusaka/demo';
-import { latestTrace, proofOfLifeNote } from '../../lib/pusaka/loops';
+import { latestTrace } from '../../lib/pusaka/loops';
 import { inactivityDeadline, reviewDeadline } from '../../lib/pusaka/math';
 import type { Plan, PlanAction, ReactiveHealth, ReactiveHealthState, SatelliteWithdrawal, VaultNetwork } from '../../lib/pusaka/types';
 import { pendingAction } from '../../lib/pusaka/useTransaction';
@@ -119,18 +121,28 @@ function ReactiveStatus({ health, checking, refreshing, onRefresh }: {
   );
 }
 
-function Clock({ plan, now, onCheckIn, onFinalize, onOpenClaim, children }: {
-  plan: Plan; now: number; onCheckIn?: () => void; onFinalize?: () => void; onOpenClaim?: () => void; children?: ReactNode;
+function clockDetail(plan: Plan, owner: boolean) {
+  const who = owner ? 'you' : 'the owner';
+  if (plan.status === 'review') {
+    const why = plan.claimReason === 'contacts' ? 'Two trusted contacts confirmed, so the payout countdown has started'
+      : `${owner ? 'You' : 'The owner'} showed no sign of life for ${countdown(plan.waitingPeriod).phrase}, so the payout countdown has started`;
+    return `${why} (the claim is open). If ${owner ? 'you don’t' : 'nobody'} stop it, the heirs are paid when it ends.`;
+  }
+  if (plan.status === 'active') return `Any sign of life from ${who} starts this countdown again.`;
+  if (plan.status === 'distributed') return 'Base Sepolia finished allocating the estate.';
+  if (plan.status === 'closed') return 'The owner closed this plan.';
+  return 'Refresh the plan to check its status.';
+}
+
+function Clock({ plan, now, owner, onCheckIn, onFinalize, onOpenClaim, children }: {
+  plan: Plan; now: number; owner: boolean; onCheckIn?: () => void; onFinalize?: () => void; onOpenClaim?: () => void; children?: ReactNode;
 }) {
   const reviewing = plan.status === 'review';
   const running = plan.status === 'active' || reviewing;
   const deadline = reviewing ? reviewDeadline(plan) : inactivityDeadline(plan);
   const period = reviewing ? plan.reviewPeriod : plan.waitingPeriod;
   const left = deadline === null ? 0 : Math.max(0, deadline - now);
-  const detail = reviewing ? plan.claimReason === 'contacts' ? 'Two trusted contacts confirmed the claim.' : 'The plan opened a claim after the waiting time ended.'
-    : plan.status === 'active' ? 'Your activity starts a new waiting period.'
-      : plan.status === 'distributed' ? 'Base Sepolia finished allocating the estate.'
-        : plan.status === 'closed' ? 'The owner closed this plan.' : 'Refresh the plan to check its status.';
+  const detail = clockDetail(plan, owner);
 
   return (
     <section className="pn-card pn-clock" aria-labelledby="plan-state">
@@ -146,19 +158,27 @@ function Clock({ plan, now, onCheckIn, onFinalize, onOpenClaim, children }: {
             <p className="pn-note">{left > 0 ? 'Ends ' + formatDateTime(deadline * 1000) : reviewing ? 'Review period ended.' : 'Waiting period ended.'}</p>
           )}
           {onCheckIn && <Button type="button" icon={reviewing ? <Shield /> : <Hand />} onClick={onCheckIn}>{reviewing ? 'Stop claim' : 'Check in'}</Button>}
-          {onOpenClaim && <p className="pn-note">Reactive should open the claim shortly. If it is late, anyone can open it.</p>}
+          {onCheckIn && reviewing && <p className="pn-note">Stopping proves you’re still here. The plan goes back to waiting, and nothing is lost.</p>}
+          {onOpenClaim && <p className="pn-note">The waiting time is over. Reactive normally starts the payout countdown within minutes; if it is late, anyone can start it here.</p>}
           {onOpenClaim && <Button type="button" variant="secondary" onClick={onOpenClaim}>Open the claim</Button>}
+          {onFinalize && <p className="pn-note">The review period is over. Anyone can now send the heirs their shares.</p>}
           {onFinalize && <Button type="button" variant="secondary" onClick={onFinalize}>Finalize payout</Button>}
         </div>
       </div>
+      {running && (
+        <div className="pn-clock__proof">
+          <ProofOfLife owner={owner} />
+          <HelpLink topic="proof-of-life">More about signs of life</HelpLink>
+        </div>
+      )}
       {children}
-      <Disclosure summary="Timing and proof of life">
+      <Disclosure summary="Timing details">
         <dl className="pn-stats">
           <div><dt>Last proof of life</dt><dd>{plan.lastAlive ? formatDateTime(plan.lastAlive * 1000) : 'Unavailable'}</dd></div>
           <div><dt>Waiting time</dt><dd>{countdown(plan.waitingPeriod).phrase}</dd></div>
           <div><dt>Review period</dt><dd>{countdown(plan.reviewPeriod).phrase}</dd></div>
         </dl>
-        <p className="pn-note">{proofOfLifeNote}</p>
+        <p className="pn-note">{PROOF_TECH}</p>
       </Disclosure>
     </section>
   );
@@ -176,7 +196,7 @@ function TrustedContacts({ plan, canConfirm, onConfirm }: { plan: Plan; canConfi
       ? byContacts
         ? `${plan.witnessCount} of 3 contacts confirmed and opened the claim early.`
         : 'Not used — the claim opened automatically after inactivity.'
-      : `${plan.witnessCount} of 2 confirmations needed to open a claim.`;
+      : `${plan.witnessCount} of 2 confirmations. If two contacts confirm, the payout countdown starts early, and the owner can still cancel it.`;
 
   function contactStateLabel(confirmed: boolean | null) {
     if (confirmed) return <><Check size={14} aria-hidden /> Confirmed</>;
@@ -214,7 +234,7 @@ function TrustedContacts({ plan, canConfirm, onConfirm }: { plan: Plan; canConfi
           </li>
         ))}
       </ul>
-      {canConfirm && <Button type="button" variant="secondary" onClick={onConfirm}>{plan.demo ? 'Simulate contact confirmation' : 'Confirm as a contact'}</Button>}
+      {canConfirm && <Button type="button" variant="secondary" onClick={onConfirm}>{plan.demo ? 'Pretend a contact confirmed' : 'Confirm as a contact'}</Button>}
     </section>
   );
 }
@@ -274,7 +294,11 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
   const [message, setMessage] = useState<SavedAction | null>(null);
   const [withdrawal, setWithdrawal] = useState(() => storedWithdrawal(plan));
   const [demoIssue, setDemoIssue] = useState<string | null>(null);
+  /** The heir pointed at in the share flower, the heir list or a vault; the others light the same heir. */
+  const [heirFocus, setHeirFocus] = useState<number | null>(null);
   const owner = plan.demo || (!!address && isAddressEqual(address, plan.owner));
+  /** The guided example everyone shares, as opposed to a demo plan made with Create a plan. */
+  const example = plan.id === 'demo';
   const witness = !!address && plan.witnesses.some((contact) => isAddressEqual(address, contact.address) && contact.confirmed !== true);
   const canManage = owner || !address;
   const canCheckIn = canManage && actionAvailable(plan, 'checkIn', view.now);
@@ -323,10 +347,12 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
 
   return (
     <div className="pn enter">
-      <Link to={plan.demo ? '/demo' : '/plan'} className="pn-back"><ArrowLeft size={16} aria-hidden /> {plan.demo ? 'Guided demo' : 'Find a plan'}</Link>
+      <Link to={!plan.demo ? '/plan' : example ? '/demo' : '/my-plan'} className="pn-back">
+        <ArrowLeft size={16} aria-hidden /> {!plan.demo ? 'Find a plan' : example ? 'Guided demo' : 'My plan'}
+      </Link>
       <header className="pn-title">
         <div>
-          <h1>{plan.demo ? 'Example plan' : owner ? 'Your inheritance plan' : 'Inheritance plan'}</h1>
+          <h1>{example ? 'Example plan' : plan.demo ? 'Your demo plan' : owner ? 'Your inheritance plan' : 'Inheritance plan'}</h1>
           <div className="pn-title__chains" aria-label="Plan networks">
             <ChainPill chain="base" />
             {plan.vaults.length > 1 && <ChainPill chain="unichain" />}
@@ -337,10 +363,12 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
       </header>
       {plan.demo && (
         <aside className="pn-demo" aria-label="Demo controls">
-          <p><FlaskConical size={19} aria-hidden /><span><strong>Interactive demo</strong><span>Balance and events are simulated.</span></span></p>
+          <p><FlaskConical size={19} aria-hidden /><span><strong>Interactive demo</strong><span>No real money: balances and events are simulated. Skip ahead, or act as the owner.</span></span></p>
           <div className="pn-actions">
-            {view.simulated?.next != null && <Button type="button" icon={<ChevronRight />} onClick={() => runDemo('advance')}>Advance to next event</Button>}
-            {canCheckIn && <Button type="button" variant="secondary" icon={<Activity />} onClick={() => runDemo('transfer')}>Simulate token transfer</Button>}
+            {view.simulated?.next != null && <Button type="button" icon={<ChevronRight />} onClick={() => runDemo('advance')}
+              title="Jump the clock to the plan’s next automatic step">Skip to the next step</Button>}
+            {canCheckIn && <Button type="button" variant="secondary" icon={<Activity />} onClick={() => runDemo('transfer')}
+              title="Simulates an outgoing USDC transfer on Unichain, which counts as a sign of life">Pretend I sent USDC</Button>}
             {plan.id === 'demo' && <Button type="button" variant="ghost" icon={<RotateCcw />} onClick={() => runDemo('reset')}>Reset demo</Button>}
           </div>
           {demoIssue && <p className="pn-error" role="alert">{demoIssue}</p>}
@@ -357,9 +385,10 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
         <>
           <SettlementOverview plan={plan} simulatedTraces={view.simulated?.traces} />
           <div className="pn-columns pn-columns--settled">
-            <HeirList plan={plan} />
+            <HeirList plan={plan} active={heirFocus} onActive={setHeirFocus} />
             <div className="pn-stack">
-              <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} vaultTrace={vaultTrace} onAction={openAction} />
+              <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} vaultTrace={vaultTrace} onAction={openAction}
+                activeHeir={heirFocus} onActiveHeir={setHeirFocus} />
               <TrustedContacts plan={plan} canConfirm={canConfirm} onConfirm={() => openAction('confirmClaim')} />
             </div>
           </div>
@@ -367,20 +396,19 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
       ) : (
         <>
           <div className="pn-columns">
-            <Clock plan={plan} now={view.now} onCheckIn={canCheckIn ? () => openAction('checkIn') : undefined}
+            <Clock plan={plan} now={view.now} owner={owner} onCheckIn={canCheckIn ? () => openAction('checkIn') : undefined}
               onFinalize={canFinalize ? () => openAction('finalizePayout') : undefined}
               onOpenClaim={canOpenClaim ? () => openAction('openClaim') : undefined}>
               {latest && <ReactivePulse key={latest.id} trace={latest} demo={plan.demo} owner={owner} />}
               {showHealth && <ReactiveStatus health={health} checking={monitor.isPending} refreshing={monitor.isFetching}
                 onRefresh={() => { void monitor.refetch(); }} />}
             </Clock>
-            <HeirList plan={plan} />
+            <HeirList plan={plan} active={heirFocus} onActive={setHeirFocus} />
           </div>
-          <div className="pn-columns">
-            <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} vaultTrace={vaultTrace} onAction={openAction}
-              health={showHealth ? health : undefined} checkingHealth={showHealth && monitor.isPending} />
-            <TrustedContacts plan={plan} canConfirm={canConfirm} onConfirm={() => openAction('confirmClaim')} />
-          </div>
+          <VaultList plan={plan} now={view.now} canManage={canManage} withdrawal={withdrawal} vaultTrace={vaultTrace} onAction={openAction}
+            health={showHealth ? health : undefined} checkingHealth={showHealth && monitor.isPending}
+            activeHeir={heirFocus} onActiveHeir={setHeirFocus} />
+          <TrustedContacts plan={plan} canConfirm={canConfirm} onConfirm={() => openAction('confirmClaim')} />
         </>
       )}
 

@@ -23,6 +23,7 @@ export function FamilyFace({ f, className, style }: { f: Family; className: stri
             <li key={name} className="fc-chip" style={{ '--c': `var(--heir-${(i % 5) + 1})` } as CSSProperties}>
               <span className="fc-chip__dot" aria-hidden />
               {name}
+              {f.relations && <span className="fc-chip__rel">{f.relations[i]}</span>}
               <span className="num">{sharePercent(f.shares[i], total)}%</span>
             </li>
           ))}

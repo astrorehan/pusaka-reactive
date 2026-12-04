@@ -411,11 +411,15 @@ async function registrationTokens(useSatellite: boolean) {
   return { base: pick(base), unichain: useSatellite ? pick(unichain) : [] };
 }
 
-/** ETH added to the registration for the plan's Base callback fees, so Reactive is prepaid from the start. */
-export async function recommendedFeeReserve() {
-  const budget = await readFeeBudget('base', callbackProxies.base).catch(() => 0n);
+/** The fee reserve a vault starts with, given what one payout callback costs: what "fully prepaid" means. */
+export function feeReserveTarget(budget: bigint) {
   const reserve = budget * FEE_RESERVE_CALLBACKS;
   return reserve > MIN_FEE_RESERVE ? reserve : MIN_FEE_RESERVE;
+}
+
+/** ETH added to the registration for the plan's Base callback fees, so Reactive is prepaid from the start. */
+export async function recommendedFeeReserve() {
+  return feeReserveTarget(await readFeeBudget('base', callbackProxies.base).catch(() => 0n));
 }
 
 async function walletFor(network: VaultNetwork, account: Address) {

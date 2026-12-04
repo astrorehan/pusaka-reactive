@@ -7,7 +7,8 @@ import { Button } from './Button';
 import { CopyButton } from './CopyButton';
 import { Popover } from './Popover';
 import { useMedia } from './useMedia';
-import { WalletChoices } from './WalletChoices';
+import { WalletChoices, WalletIcon } from './WalletChoices';
+import { walletName } from './walletCatalog';
 import './wallet.css';
 
 export function WalletButton({ pill = false, profile = false, planLink = '/plan', direction = 'down' }: {
@@ -36,7 +37,7 @@ export function WalletButton({ pill = false, profile = false, planLink = '/plan'
       {profile ? (
         <button type="button" className="wallet-profile" {...triggerProps}
           aria-label={address ? `${label}, ${shortAddress(address)}, ${chainName}` : label} title={label}>
-          <span className="wallet-profile__icon"><Wallet size={19} aria-hidden /></span>
+          <span className="wallet-profile__icon">{address ? <WalletIcon connector={connector} size={38} /> : <Wallet size={19} aria-hidden />}</span>
           <span className="wallet-profile__text">
             <strong className={address ? 'mono' : undefined}>{address ? shortAddress(address) : 'Personal wallet'}</strong>
             <small>{address ? chainName : status === 'connecting' ? 'Connecting…' : 'Not connected'}</small>
@@ -46,7 +47,7 @@ export function WalletButton({ pill = false, profile = false, planLink = '/plan'
       ) : (
         <Button type="button" variant="secondary"
           className={`wallet-btn${address ? ' wallet-btn--on' : ''}${pill ? ' pill-fx' : ''}`}
-          icon={<Wallet />} aria-label={label} {...triggerProps}>
+          icon={address ? <WalletIcon connector={connector} size={20} /> : <Wallet />} aria-label={label} {...triggerProps}>
           {address ? <span className="mono">{narrow ? `…${address.slice(-4)}` : shortAddress(address)}</span> : narrow ? 'Connect' : 'Connect wallet'}
         </Button>
       )}
@@ -54,15 +55,17 @@ export function WalletButton({ pill = false, profile = false, planLink = '/plan'
         className={`wallet-popover${direction === 'up' ? ' wallet-popover--up' : ''}`}>
         {address ? (
           <div className="wallet-panel">
-            <p className="wallet-panel__head">
-              <span className="wallet-panel__dot" aria-hidden />
-              <strong>{connector?.name ?? 'Connected wallet'}</strong>
-            </p>
+            <div className="wallet-panel__head">
+              <WalletIcon connector={connector} size={40} />
+              <span>
+                <strong>{walletName(connector)}</strong>
+                <small><span className="wallet-panel__dot" aria-hidden />{chainName}</small>
+              </span>
+            </div>
             <div className="wallet-panel__addr">
               <span className="mono" title={address}>{shortAddress(address, 12, 8)}</span>
               <CopyButton value={address} label="Copy your wallet address" />
             </div>
-            <p className="muted wallet-panel__help">{chainName}</p>
             <Link className="wallet-panel__plan" to={planLink} onClick={() => setOpen(false)}>Find my plan</Link>
             <Button type="button" variant="secondary" block icon={<Unplug />}
               onClick={() => { disconnect.mutate(); setOpen(false); }}>Disconnect</Button>

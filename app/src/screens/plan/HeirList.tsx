@@ -35,9 +35,12 @@ function PaymentChips({ plan, heir, index }: { plan: Plan; heir: Heir; index: nu
   );
 }
 
-export function HeirList({ plan }: { plan: Plan }) {
+/** Pass `active` and `onActive` to share the highlighted heir with the rest of the page, such as the vaults. */
+export function HeirList({ plan, active: shared, onActive }: { plan: Plan; active?: number | null; onActive?(index: number | null): void }) {
   const total = plan.heirs.reduce((sum, heir) => sum + heir.share, 0n);
-  const [active, setActive] = useState<number | null>(null);
+  const [own, setOwn] = useState<number | null>(null);
+  const active = shared === undefined ? own : shared;
+  const setActive = onActive ?? setOwn;
   const navigate = useNavigate();
   const distributed = plan.status === 'distributed';
   const names = plan.heirs.map((heir) => knownHeirName(plan, heir) ?? shortAddress(heir.address));

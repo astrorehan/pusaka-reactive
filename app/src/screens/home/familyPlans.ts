@@ -9,6 +9,8 @@ export interface Family {
   tint: string;
   names: string[];
   shares: bigint[];
+  /** How each heir is related to the owner, where the split depends on it. */
+  relations?: string[];
 }
 
 // The sample includes parents and a second son in the faraid example.
@@ -24,6 +26,7 @@ export const FAMILIES: Family[] = [
     tint: 'var(--gold)',
     names: [...NAMES, 'Yusuf', 'Mariam', 'Idris'],
     shares: [15n, 26n, 13n, 20n, 20n, 26n],
+    relations: ['wife', 'son', 'daughter', 'father', 'mother', 'son'],
   },
 ];
 

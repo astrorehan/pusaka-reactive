@@ -17,8 +17,19 @@ export const demoHeirs = [
 ];
 export const demoPeriods = { waitingPeriod: 120, reviewPeriod: 60 };
 
+/** The n-th example heir address (Aisha, Omar and Layla are the first three). */
+export const exampleHeirAddress = (index: number) => demoAddress(4100 + index);
+
+/** Example addresses such as 0x000…1001. Nobody holds a key for them, so anything sent there is gone for good. */
+export function isPlaceholderAddress(value: string) {
+  const address = value.trim();
+  return /^0x[0-9a-f]{40}$/i.test(address) && BigInt(address) < 2n ** 64n;
+}
+
 interface DemoRecord {
   address: Address;
+  /** Unix seconds when this browser created the demo; older records fall back to `lastAlive`. */
+  createdAt?: number;
   input: Omit<PlanInput, 'funding' | 'heirs' | 'bequest'> & {
     funding: string;
     heirs: { address: Address; share: string; name?: string }[];
@@ -106,9 +117,30 @@ export function readGuidedDemo(start: number, stage: number) {
 
 export function createDemoPlan(input: PlanInput) {
   const id = `demo-${crypto.randomUUID()}`;
-  const record = newDemo(input, demoAddress(4095), unixNow());
+  const now = unixNow();
+  const record = { ...newDemo(input, demoAddress(4095), now), createdAt: now };
   storeRecord(id, record);
   return id;
+}
+
+export interface DemoSummary { id: string; heirs: number; funding: bigint; createdAt: number }
+
+/** Demo plans made with Create a plan in this browser, newest first. The guided example plan is left out. */
+export function listDemoPlans(): DemoSummary[] {
+  const records = new Map<string, DemoRecord>();
+  let keys: string[] = [];
+  try { keys = Object.keys(localStorage).filter((key) => key.startsWith(keyFor('demo-'))); }
+  catch { /* Storage is unavailable; plans made during this visit are still in memory. */ }
+  for (const key of keys) {
+    try {
+      const value = localStorage.getItem(key);
+      if (value) records.set(key.slice(keyFor('').length), JSON.parse(value) as DemoRecord);
+    } catch { /* Skip a record this browser can't read. */ }
+  }
+  for (const [id, record] of memory) if (id.startsWith('demo-') && !records.has(id)) records.set(id, record);
+  return [...records].filter(([, record]) => Array.isArray(record?.input?.heirs) && /^\d+$/.test(String(record.input.funding)))
+    .map(([id, record]) => ({ id, heirs: record.input.heirs.length, funding: BigInt(record.input.funding), createdAt: record.createdAt ?? record.lastAlive }))
+    .sort((a, b) => b.createdAt - a.createdAt);
 }
 
 function getRecord(id: string, now: number) {

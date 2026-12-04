@@ -2,6 +2,11 @@
 .fm h2 { font-size: 21px; line-height: 1.25; letter-spacing: -0.03em; font-weight: 650; }
 .fm .pw-empty h2 { font-size: 19px; }
 .fm .pw-empty .wallet { display: flex; justify-content: center; }
+.fm-lookup { width: min(100%, 460px); margin-top: 6px; text-align: start; }
+.fm-lookup__row { display: flex; gap: 8px; }
+.fm-lookup__row .olink__input { flex: 1; min-width: 0; }
+.fm-lookup__row .btn { flex: none; min-height: 48px; }
+.fm .pw-empty .pw-fine a, .fm-lookup-note a { color: var(--accent-text); }
 
 .fm-scan { flex-direction: row; align-items: center; gap: 10px; color: var(--text-muted); }
 .fm-spin { flex: none; animation: fm-spin 1.2s linear infinite; }

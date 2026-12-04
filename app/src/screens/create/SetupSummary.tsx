@@ -22,7 +22,7 @@ export function SetupSummary({ draft, resolved, settings }: { draft: Draft; reso
         <div><dt>Heirs</dt><dd>{resolved.heirs.length}</dd></div>
         <div><dt>Trusted contacts</dt><dd>{contacts} of 3 entered</dd></div>
         <div><dt>Waiting time</dt><dd>{wait}</dd></div>
-        <div><dt>Claim review</dt><dd>{review}</dd></div>
+        <div><dt>Review period</dt><dd>{review}</dd></div>
         {bequest && <div><dt>Bequest</dt><dd>{draft.bequest?.percent.trim() === '1/3' ? '⅓ of estate' : `${sharePercent(bequest, WAD)}% of estate`}</dd></div>}
         {draft.useSatellite && <div><dt>Linked vault</dt><dd>Unichain Sepolia</dd></div>}
         {funding !== null && <div><dt>Initial funding</dt><dd>{formatEth(funding)}</dd></div>}

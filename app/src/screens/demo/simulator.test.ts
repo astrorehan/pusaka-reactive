@@ -39,6 +39,30 @@ describe('demo simulator', () => {
     expect(sim.status).toBe('active');
   });
 
+  it('sends WETH on Base, and a plain ETH send is not a sign of life', () => {
+    const sim = createSim();
+    run(sim, 6);
+    act(sim, { kind: 'plainEth' });
+    expect(sim.log[0].event).toBe('No event');
+    expect(sim.busy.heartbeat).toBe(false);
+    run(sim, 2 * HOP + 0.1);
+    expect(sim.lastAlive).toBe(0);
+    expect(events(sim)).not.toContain('Heartbeat');
+    act(sim, { kind: 'transfer', chain: 'base' });
+    expect(sim.log[0].note).toContain('WETH');
+    run(sim, 2 * HOP + 0.1);
+    expect(sim.lastAlive).toBeCloseTo(6 + 2 * HOP + 0.1, 0);
+  });
+
+  it('keeps counting down after plain ETH during review', () => {
+    const sim = createSim();
+    run(sim, WAIT + CRON + HOP + 0.2);
+    expect(sim.status).toBe('review');
+    act(sim, { kind: 'plainEth' });
+    run(sim, REVIEW + CRON);
+    expect(['paying', 'paid']).toContain(sim.status);
+  });
+
   it('lets a transfer during review cancel the claim', () => {
     const sim = createSim();
     run(sim, WAIT + CRON + HOP + 0.2);

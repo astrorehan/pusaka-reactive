@@ -4,7 +4,7 @@ import { StateMessage } from '../../components/StateMessage';
 import type { usePlan } from './usePlan';
 
 const messages = {
-  invalid: { icon: Link2Off, title: 'This plan link is incomplete', text: 'Copy the whole link or enter the plan’s Base Sepolia contract address.' },
+  invalid: { icon: Link2Off, title: 'This plan link is incomplete', text: 'Copy the whole link again, or enter the plan’s ID: its contract address on Base Sepolia, 0x followed by 40 letters and numbers.' },
   missing: { icon: SearchX, title: 'We couldn’t find this plan', text: 'This address is missing from the Pusaka registry on Base Sepolia.' },
   'demo-missing': { icon: SearchX, title: 'This demo plan is missing', text: 'Custom demo plans are saved in the browser that created them. You can still open the example plan.' },
   'demo-only': { icon: Link2Off, title: 'Live plans are unavailable here', text: 'This build is in demo mode. Try the guided example to see how Pusaka works.' },

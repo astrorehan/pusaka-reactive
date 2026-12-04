@@ -254,3 +254,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) { .cr-notice { animation: none; } }
+
+/* Plain-language helpers: a help link under a card's heading, the faraid example prompt, the proof-of-life lists. */
+.pw-card-heading .help-link { margin-top: 6px; }
+.pw-setup-example {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+}
+.pw-setup .pol { padding-top: 14px; border-top: 1px solid var(--border); }
+.pw-setup-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }

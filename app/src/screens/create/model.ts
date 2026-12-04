@@ -1,5 +1,5 @@
-import { addressFrom } from '../../lib/pusaka/chains';
-import { demoContacts, demoHeirs } from '../../lib/pusaka/demo';
+import { addressFrom, addressProblem } from '../../lib/pusaka/chains';
+import { demoContacts, demoHeirs, exampleHeirAddress, isPlaceholderAddress } from '../../lib/pusaka/demo';
 import { sharePercent } from '../../lib/format';
 import { availableShares, bequestAmount, MAX_BEQUEST_SHARE, parseFunding, WAD } from '../../lib/pusaka/math';
 import type { Address } from 'viem';
@@ -78,12 +78,32 @@ export function demoTiming(draft: Draft): Draft {
   return { ...draft, wait: '2', waitUnit: 'minutes', review: '1', reviewUnit: 'minutes' };
 }
 
+/** A family that shows every kind of faraid answer: fixed shares, a son and daughter sharing the rest, an excluded sister. */
+export const EXAMPLE_FAMILY: Family = { spouse: 'wife', wives: 1, father: true, mother: true, sons: 1, daughters: 1, brothers: 0, sisters: 1 };
+
+/**
+ * The test example: example heirs, contacts and funding, and 2-minute / 1-minute timing so a full payout can be
+ * watched in minutes. Its addresses belong to nobody, which the setup screens point out outside demo mode.
+ */
 export function fillExample(draft: Draft): Draft {
+  const filled = { ...demoTiming(draft), witnesses: demoContacts, funding: '0.08' };
+  if (draft.mode === 'faraid') {
+    const family = faraid(draft.family).ok ? draft.family : EXAMPLE_FAMILY;
+    const result = faraid(family);
+    const contacts = result.ok ? Object.fromEntries(result.heirs.map(({ key }, index) => [
+      key, { name: draft.contacts[key]?.name ?? '', address: exampleHeirAddress(index) },
+    ])) : draft.contacts;
+    return { ...filled, family, contacts };
+  }
+  return { ...filled, heirs: demoHeirs.map((heir) => ({ ...newHeir(), name: heir.name, address: heir.address, percent: String(heir.share) })) };
+}
+
+/** Which parts of a draft still hold example values: addresses nobody owns, or test timing of under an hour. */
+export function exampleParts(draft: Draft, resolved: Resolved) {
   return {
-    ...demoTiming(draft),
-    heirs: demoHeirs.map((heir) => ({ ...newHeir(), name: heir.name, address: heir.address, percent: String(heir.share) })),
-    witnesses: demoContacts,
-    funding: '0.08',
+    heirs: resolved.heirs.some(({ address }) => isPlaceholderAddress(address)) || (!!draft.bequest && isPlaceholderAddress(draft.bequest.address)),
+    contacts: draft.witnesses.some(isPlaceholderAddress),
+    quickTiming: (periodSeconds(draft.wait, draft.waitUnit) ?? Infinity) < 3600,
   };
 }
 
@@ -142,7 +162,7 @@ function addressErrors(key: string, addresses: string[], owner?: Address) {
   addresses.forEach((value, index) => {
     const address = addressFrom(value);
     const field = `${key}.${index}`;
-    if (!address) errors[field] = 'Enter a valid EVM address.';
+    if (!address) errors[field] = addressProblem(value);
     else if (address.toLowerCase() === owner?.toLowerCase()) errors[field] = 'Choose an address other than your own.';
     else if (seen.has(address)) errors[field] = 'Use a different address for each person.';
     else seen.add(address);

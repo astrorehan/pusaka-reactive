@@ -1,7 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { ButtonLink } from '../../components/Button';
-import { planPath } from '../../lib/pusaka/paths';
+import { activityPath, planPath } from '../../lib/pusaka/paths';
 import { PlanTimeline } from '../plan/LoopTimeline';
 import { PlanMessage } from '../plan/PlanMessage';
 import { usePlan } from '../plan/usePlan';
@@ -25,5 +25,5 @@ function PlanActivity({ id }: { id: string }) {
 export function ActivityScreen() {
   const { id } = useParams();
   return id ? <PlanActivity key={id} id={id} />
-    : <LatestPlanGate title="Activity">{(plan) => <PlanActivity key={plan} id={plan} />}</LatestPlanGate>;
+    : <LatestPlanGate title="Activity" link={activityPath}>{(plan) => <PlanActivity key={plan} id={plan} />}</LatestPlanGate>;
 }

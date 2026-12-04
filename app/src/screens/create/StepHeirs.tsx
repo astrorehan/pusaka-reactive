@@ -1,12 +1,13 @@
 import type { CSSProperties } from 'react';
 import { Check, ClipboardPaste, Plus, Scale, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import { Button } from '../../components/Button';
+import { HelpLink } from '../../components/HelpLink';
 import { SegThumb } from '../../components/Motion';
 import type { SplitMode } from '../../lib/pusaka/types';
 import { FARAID_MAX_HEIRS, type Family } from './faraid';
 import { Field } from './Field';
 import { Notice, Stepper, Toggle } from './Bits';
-import { equalPercents, fillExample, formatHundredths, MAX_HEIRS, newHeir, resolve, SPLIT_LABELS, type Draft, type Resolved, type Vis } from './model';
+import { equalPercents, exampleParts, fillExample, formatHundredths, MAX_HEIRS, newHeir, resolve, SPLIT_LABELS, type Draft, type Resolved, type Vis } from './model';
 
 interface Props {
   draft: Draft;
@@ -24,9 +25,10 @@ const MODES = [
 
 const canPaste = typeof navigator !== 'undefined' && !!navigator.clipboard?.readText;
 
-export function StepHeirs({ draft, update, resolved, vis }: Props) {
+export function StepHeirs({ draft, update, resolved, vis, demo }: Props) {
   const { mode } = draft;
   const fr = resolved.faraid;
+  const example = !demo && exampleParts(draft, resolved).heirs;
 
   function setMode(m: SplitMode) {
     if (mode === m) return;
@@ -159,12 +161,32 @@ export function StepHeirs({ draft, update, resolved, vis }: Props) {
         </Notice>
       )}
 
+      {mode === 'faraid' && resolved.heirs.length === 0 && (
+        <div className="pw-setup-example">
+          <p className="pw-fine">New to faraid? Start from an example family and change it to match yours.</p>
+          <Button type="button" variant="secondary" onClick={() => update(fillExample)}>{demo ? 'Fill with an example family' : 'Fill test example'}</Button>
+        </div>
+      )}
+
       {resolved.heirs.length > 0 && (
         <section className="pw-card rise" aria-labelledby="heir-details-title">
           <header className="pw-card-heading">
-            <div><h2 id="heir-details-title">Heir details</h2><p>Enter the receiving address for each heir. Names are optional.</p></div>
-            {mode !== 'faraid' && <Button type="button" variant="secondary" onClick={() => update(fillExample)}>Fill with example addresses</Button>}
+            <div>
+              <h2 id="heir-details-title">Heir details</h2>
+              <p>Paste each heir’s wallet address: 0x followed by 40 letters and numbers, the same on Base and Unichain. Names are optional and stay in this browser.</p>
+              <HelpLink topic="address" newTab>What’s a wallet address?</HelpLink>
+            </div>
+            <Button type="button" variant="secondary" onClick={() => update(fillExample)}
+              title={demo ? undefined : 'Example heirs, contacts and funding, with a 2-minute wait and a 1-minute review'}>
+              {demo ? 'Fill with example heirs' : 'Fill test example'}
+            </Button>
           </header>
+          {example && (
+            <Notice tone="danger" title="These are example addresses">
+              Nobody owns them, so anything paid to them is lost for good. Replace them with your heirs’ real wallet
+              addresses before you fund a real plan. For a quick look without any risk, use the demo setup instead.
+            </Notice>
+          )}
           <div className="pw-heir-fields">
             {resolved.heirs.map((heir, index) => {
               const addressKey = `${heir.id}.address`;
@@ -178,7 +200,7 @@ export function StepHeirs({ draft, update, resolved, vis }: Props) {
                   <div className={`pw-heir-input${mode === 'custom' ? ' pw-heir-input--custom' : ''}${removable ? ' pw-heir-input--removable' : ''}`}>
                     <Field fkey={`${heir.id}.name`} label="Name" value={heir.name} autoComplete="off" maxLength={50} placeholder="Their name"
                       onValue={(value) => setHeir(heir.id, 'name', value)} />
-                    <Field fkey={addressKey} label="EVM address" value={heir.address} mono placeholder="0x…"
+                    <Field fkey={addressKey} label="Wallet address" value={heir.address} mono placeholder="0x…"
                       autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
                       onValue={(value) => setHeir(heir.id, 'address', value)} onBlur={() => vis.blur(addressKey)} error={vis.show(addressKey)}
                       trailing={canPaste && <button type="button" className="pw-icon" onClick={() => void paste(heir.id)} aria-label="Paste address">
@@ -221,12 +243,12 @@ function BequestFields({ draft, update, vis }: Pick<Props, 'draft' | 'update' | 
     <section className="pw-card" aria-labelledby="bequest-title">
       <h2 id="bequest-title">Optional bequest</h2>
       <Toggle label="Add a bequest" checked={!!draft.bequest}
-        sub="Set aside up to one third of each vault before the heirs split the rest."
+        sub="A gift to someone who isn’t an heir, up to one third of each vault. It is paid first; the heirs split the rest."
         onChange={(enabled) => update((before) => ({ ...before, bequest: enabled ? { address: '', percent: '' } : undefined }))} />
       {draft.bequest && (
         <>
           <div className="pw-bequest-fields rise">
-            <Field fkey="bequest.address" label="Bequest recipient EVM address" value={draft.bequest.address} mono placeholder="0x…"
+            <Field fkey="bequest.address" label="Recipient’s wallet address" value={draft.bequest.address} mono placeholder="0x…"
               onValue={(address) => change({ address })} onBlur={() => vis.blur('bequest.address')} error={vis.show('bequest.address')}
               autoCapitalize="off" autoComplete="off" spellCheck={false} />
             <Field fkey="bequest.percent" label="Share of estate" value={draft.bequest.percent} inputMode="decimal" placeholder="10"

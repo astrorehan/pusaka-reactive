@@ -208,9 +208,9 @@ to inspect its real receipts. For local setup, use [Run the app](#run-the-app).
 
 To reproduce the loops live with a testnet wallet:
 
-1. Open `/new`. Add heirs and contacts (or **Fill with example addresses**), keep **Link a Unichain Sepolia vault**
-   on, and select **Use demo preset** for 2 minutes of inactivity and 1 minute of review. Create and fund the plan
-   in one Base transaction.
+1. Open `/new`. Add heirs and contacts (or **Fill test example**), keep **Link a Unichain Sepolia vault** on, and
+   select **Quick test timing** for 2 minutes of inactivity and 1 minute of review (**Fill test example** sets it
+   too). Create and fund the plan in one Base transaction.
 2. Open the plan. Within seconds the Unichain vault turns from **Pending** to open: Reactive created it. Optionally
    pledge WETH or USDC from your wallet on either chain.
 3. Deposit into the Unichain vault, check in on Unichain, or send WETH or USDC from the owner's wallet. The Base

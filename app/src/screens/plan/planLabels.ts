@@ -7,7 +7,7 @@ import { formatDateTime } from './time';
 
 const STATUS_LABEL = {
   active: 'Active',
-  review: 'Claim under review',
+  review: 'Payout countdown',
   distributed: 'Home payout complete',
   closed: 'Plan closed',
   unknown: 'Status unavailable',
@@ -41,11 +41,11 @@ export function payoutTiming(plan: Plan, vault: Vault, now: number) {
   if (vault.state === 'paid') return 'Payout processed';
   if (plan.status === 'closed') return 'Plan closed';
   if (plan.status === 'unknown' || vault.state === 'unknown') return 'Timing unavailable';
-  if (plan.status === 'distributed') return 'Awaiting the cross-chain callback';
+  if (plan.status === 'distributed') return 'Paid after the Base payout (cross-chain callback on its way)';
   if (plan.status === 'review') {
     const end = reviewDeadline(plan);
     if (end === null) return 'After the review period';
-    return end > now ? `After ${formatDateTime(end * 1000)}` : 'Review ended. Awaiting Reactive.';
+    return end > now ? `After ${formatDateTime(end * 1000)}, unless the owner stops it` : 'Review ended. The automatic payout is on its way.';
   }
   const earliest = Math.max(now, inactivityDeadline(plan)) + plan.reviewPeriod;
   return `From around ${formatDateTime(earliest * 1000)} if inactivity continues.`;

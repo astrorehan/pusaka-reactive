@@ -16,6 +16,12 @@ import { countdown, formatClock, formatDateTime, formatShortDateTime } from './t
 import { useTimeline } from './usePlan';
 import './settlement.css';
 
+/** A paid vault's amount; a vault that held nothing says so instead of a bare "0 ETH". */
+function paidAmount(value: bigint | null) {
+  if (value === null) return 'Allocated';
+  return value === 0n ? '0 ETH · was empty' : formatEth(value);
+}
+
 interface MapRecipient {
   key: string;
   label: string;
@@ -358,6 +364,11 @@ export function SettlementOverview({ plan, simulatedTraces }: { plan: Plan; simu
 
             {/* Compact Reactive bridge medallion */}
             <g>
+              <title>
+                {hasSatellite && crossChainDelta !== null && crossChainDelta >= 0
+                  ? `Reactive Network carried the payout from Base to Unichain in ${crossChainDelta} s (a cross-chain callback).`
+                  : 'Reactive Network runs the plan’s automatic steps (callbacks).'}
+              </title>
               <circle cx="348" cy="191" r="19" fill="#121e33" stroke="rgb(98 208 255 / 0.55)" strokeWidth="1.5" />
               <g transform="translate(337, 180) scale(0.69)">
                 <path
@@ -379,7 +390,7 @@ export function SettlementOverview({ plan, simulatedTraces }: { plan: Plan; simu
               className="pn-bp__node"
               tabIndex={vaultHref(plan, homeVault) ? 0 : undefined}
               role={vaultHref(plan, homeVault) ? 'link' : undefined}
-              aria-label={`Base Sepolia vault: ${homeVault.paid !== null ? formatEth(homeVault.paid) : 'Paid'}`}
+              aria-label={`Base Sepolia vault: ${homeVault.paid !== null ? paidAmount(homeVault.paid) : 'Paid'}`}
               onMouseEnter={() => setFocus('base')}
               onMouseLeave={() => setFocus(null)}
               onFocus={() => setFocus('base')}
@@ -416,7 +427,7 @@ export function SettlementOverview({ plan, simulatedTraces }: { plan: Plan; simu
               <rect x="586" y={baseY - 30} width="42" height="20" rx="10" fill="rgb(24 60 59 / 0.9)" />
               <text x="607" y={baseY - 16} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="#91e6d7">Paid</text>
               <text x="418" y={baseY + 13} fontSize="14.5" className="mono" fontWeight="620" fill="#91e6d7">
-                {homeVault.paid !== null ? formatEth(homeVault.paid) : 'Allocated'}
+                {paidAmount(homeVault.paid)}
               </text>
               <text x="418" y={baseY + 34} fontSize="10.5" className="mono" fill="#a7b7ce">
                 {shortAddress(homeVault.address, 6, 4)}
@@ -432,7 +443,7 @@ export function SettlementOverview({ plan, simulatedTraces }: { plan: Plan; simu
                 className="pn-bp__node"
                 tabIndex={vaultHref(plan, satelliteVault) ? 0 : undefined}
                 role={vaultHref(plan, satelliteVault) ? 'link' : undefined}
-                aria-label={`Unichain Sepolia vault: ${satelliteVault.paid !== null ? formatEth(satelliteVault.paid) : satelliteSettled ? 'Paid' : 'Waiting'}`}
+                aria-label={`Unichain Sepolia vault: ${satelliteVault.paid !== null ? paidAmount(satelliteVault.paid) : satelliteSettled ? 'Paid' : 'Waiting'}`}
                 onMouseEnter={() => setFocus('unichain')}
                 onMouseLeave={() => setFocus(null)}
                 onFocus={() => setFocus('unichain')}
@@ -486,7 +497,7 @@ export function SettlementOverview({ plan, simulatedTraces }: { plan: Plan; simu
                 </text>
                 <text x="418" y={uniY + 13} fontSize="14.5" className="mono" fontWeight="620" fill={satelliteSettled ? '#91e6d7' : '#ffe0ad'}>
                   {satelliteSettled
-                    ? (satelliteVault.paid !== null ? formatEth(satelliteVault.paid) : 'Allocated')
+                    ? paidAmount(satelliteVault.paid)
                     : (satelliteVault.balance !== null ? formatEth(satelliteVault.balance) : 'Pending')}
                 </text>
                 <text x="418" y={uniY + 34} fontSize="10.5" className="mono" fill="#a7b7ce">
@@ -591,7 +602,7 @@ export function SettlementOverview({ plan, simulatedTraces }: { plan: Plan; simu
                     <div className="pn-bp-mobile__vault-meta">
                       <strong>{networks[vault.chain].label}</strong>
                       <span className="mono num" title={amount !== null ? `${formatEther(amount)} ETH` : undefined}>
-                        {amount !== null ? formatEth(amount) : vault.state === 'paid' ? 'Paid' : 'Waiting'}
+                        {vault.state === 'paid' && amount !== null ? paidAmount(amount) : amount !== null ? formatEth(amount) : vault.state === 'paid' ? 'Paid' : 'Waiting'}
                         {paidTime !== null ? ` · ${formatClock(paidTime * 1000)}` : ''}
                       </span>
                     </div>

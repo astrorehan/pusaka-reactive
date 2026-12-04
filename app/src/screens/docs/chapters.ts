@@ -166,7 +166,7 @@ export const CHAPTERS: Chapter[] = [
           { kind: 'visual', visual: 'setup-steps', md: visuals.setup },
           { kind: 'p', text: 'You can add a **bequest** to anyone, up to one third of the estate. It is paid first and the heirs split the rest. Each heir must receive at least 0.01% of the estate. Shares are stored as exact fractions, and any rounding leftover goes to the last heir.' },
           { kind: 'visual', visual: 'split', md: visuals.split },
-          { kind: 'p', text: 'Both periods must be at least 60 seconds. **Use demo preset** sets 2 minutes of waiting and 1 minute of review for testing. Keep **Link a Unichain Sepolia vault** on to get a second vault with the same split.' },
+          { kind: 'p', text: 'Both periods must be at least 60 seconds. **Quick test timing** sets 2 minutes of waiting and 1 minute of review for testing. Keep **Link a Unichain Sepolia vault** on to get a second vault with the same split.' },
           { kind: 'note', text: 'After you sign, the plan page shows the Unichain vault as **Pending** for a few seconds, until Reactive creates it. You can send funds to that address right away; anything sent early is kept.' },
           { kind: 'p', text: 'Then share each heir’s link from the plan page, or let heirs find the plan under [Plans for me](/for-me), and live normally: [ordinary activity keeps the plan waiting](#proof-of-life).' },
         ],

@@ -83,13 +83,15 @@ function SuccessDetail({ id, registration, view }: { id: string; registration: P
           <h1 ref={title} tabIndex={-1}>{demo ? 'Your demo plan is ready' : 'Your plan is registered'}</h1>
           <p>
             {amount !== null && <><strong className="num">{formatEth(amount)}</strong> {demo ? 'in simulated funding.' : 'deposited on Base Sepolia.'}{' '}</>}
-            {demo ? 'Open your plan to try check-ins, claims and payouts.' : 'Open your plan to fund its callback reserves and check how Reactive is following it.'}
+            {demo ? 'Open your plan to try check-ins, claims and payouts.'
+              : 'Open your plan to check that Reactive Network is watching it, and to top up its automation fees (callback reserves) when needed.'}
           </p>
         </div>
       </header>
       <section className="pw-card" aria-labelledby="link-title">
         <h2 id="link-title" className="pw-success-link-title"><Link2 aria-hidden /> Your plan link</h2>
-        <p>{demo ? 'This demo is saved in your browser.' : 'Save a copy for yourself and share it with your heirs so they can follow their payout.'}</p>
+        <p>{demo ? 'This demo plan is saved in this browser only. You’ll find it again under My plan, or with this link.'
+          : 'Save a copy for yourself and share it with your heirs so they can follow their payout. The link only shows the plan; nobody can move money with it.'}</p>
         <div className="pw-success-url">
           <span className="mono" title={url}>{url}</span>
           <CopyButton value={url} label="Copy plan link" onCopied={() => setSaved('Plan link copied.')} />

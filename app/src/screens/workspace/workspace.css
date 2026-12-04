@@ -56,6 +56,24 @@
 .pw-page .btn { border-radius: 11px; }
 .pw-empty { align-items: center; gap: 12px; padding-block: 36px; text-align: center; }
 .pw-empty p { max-width: 46ch; color: var(--text-muted); text-wrap: pretty; }
+.pw-demo-plans ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pw-demo-plan {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.pw-demo-plan:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.pw-demo-plan > span { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.pw-demo-plan strong { font-size: 15px; font-weight: 620; }
+.pw-demo-plan small { color: var(--text-muted); font-size: 13px; }
+.pw-demo-plan > svg { flex: none; color: var(--text-muted); }
 .pw-app .state-msg {
   width: min(calc(100% - 2 * var(--pw-gutter)), 620px);
   min-height: 0;

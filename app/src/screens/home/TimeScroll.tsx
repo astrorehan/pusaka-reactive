@@ -48,7 +48,7 @@ const NUDGE = 0.45;
 
 const TITLE = 'While you’re here,\nit waits.\nWhen you’re not,\nit pays.';
 const TITLE_TEXT = 'While you’re here, it waits. When you’re not, it pays.';
-const SUB = 'Reactive watches Base and Unichain for your outgoing WETH and USDC transfers, vault deposits and check-ins. If your waiting time passes without any of them, a claim opens and you have a review period to stop it.';
+const SUB = 'Reactive Network watches your wallet on Base and Unichain. A check-in, a WETH or USDC transfer, or a deposit keeps the plan waiting. If none happens for your whole waiting time, the payout countdown (review period) starts, and you can still cancel it.';
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -61,9 +61,9 @@ const smooth = (a: number, b: number, v: number) => {
 function Points({ className = '' }: { className?: string }) {
   return (
     <ul className={`lp-points ${className}`}>
-      <li><span className="lp-points__icon" aria-hidden><Hand /></span>An outgoing WETH or USDC transfer, a deposit or a check-in restarts the waiting time.</li>
-      <li><span className="lp-points__icon" aria-hidden><Undo2 /></span>A check-in during review cancels the claim.</li>
-      <li><span className="lp-points__icon" aria-hidden><Send /></span>Reactive pays every heir across the chains you funded.</li>
+      <li><span className="lp-points__icon" aria-hidden><Hand /></span>A check-in, an outgoing WETH or USDC transfer, or a deposit restarts the wait. Plain ETH sends don’t count.</li>
+      <li><span className="lp-points__icon" aria-hidden><Undo2 /></span>Checking in during the countdown cancels the payout.</li>
+      <li><span className="lp-points__icon" aria-hidden><Send /></span>Then Reactive pays every heir, on each chain you funded.</li>
     </ul>
   );
 }
@@ -108,13 +108,13 @@ function TimeBubble() {
         <Shadows />
         <p className="pb__text glass-water">
           <span className="ts-say ts-say--wait">
-            Your plan has <span className="num ts-days">{PERIOD}</span> days left. A watched transfer or a check-in restarts it.
+            Your plan has <span className="num ts-days">{PERIOD}</span> days left. A check-in or a WETH or USDC transfer restarts it.
           </span>
           <span className="ts-say ts-say--nudge">
             <span className="num ts-days">{PERIOD}</span> days left. Still here? Press “I’m still here” and the waiting time starts again.
           </span>
           <span className="ts-say ts-say--passed">
-            The waiting time ended. Reactive opens a claim and starts the review period.
+            The waiting time ended. Reactive starts the payout countdown: the review period.
           </span>
         </p>
       </div>
@@ -132,17 +132,17 @@ function TimeCard({ onCheckIn, note }: { onCheckIn: () => void; note: string }) 
           <span className="pc__label">Family plan</span>
           <span className="pc__badge ts-badge ts-badge--wait" data-tone="wait"><Clock3 aria-hidden /> Waiting</span>
           <span className="pc__badge ts-badge ts-badge--restarted" data-tone="ok"><Check aria-hidden /> Restarted</span>
-          <span className="pc__badge ts-badge ts-badge--passed" data-tone="wait"><Clock3 aria-hidden /> Claim opens</span>
+          <span className="pc__badge ts-badge ts-badge--passed" data-tone="wait"><Clock3 aria-hidden /> Countdown</span>
         </div>
         <p className="pc__big">
           <span className="num ts-days">{PERIOD}</span>
           <span className="pc__unit">days left</span>
         </p>
         <p className="pc__line ts-line--wait">
-          After review, {HEIR_NAMES} can receive <b className="num">{POT}</b>.
+          If you go quiet, {HEIR_NAMES} receive <b className="num">{POT}</b>.
         </p>
         <p className="pc__line ts-line--passed">
-          If the claim clears review, {HEIR_NAMES} receive <b className="num">{POT}</b>.
+          If nobody stops it, {HEIR_NAMES} receive <b className="num">{POT}</b>.
         </p>
         <p className="pc__meta">
           <span>6-month waiting time</span>

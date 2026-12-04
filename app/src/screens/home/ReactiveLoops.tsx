@@ -44,7 +44,7 @@ const COPY = {
   },
   satellite: {
     line: 'The Base payout also pays out on Unichain.',
-    fact: 'Both chains hold the same distributionHash, so Unichain pays exactly the shares Base paid.',
+    fact: 'Both chains hold the same fingerprint of the split (distributionHash), so Unichain pays exactly the shares Base paid.',
   },
 } as const;
 
@@ -113,8 +113,8 @@ export function ReactiveLoops() {
       <header className="lp-head">
         <h2 id="rl-title" className="lp-h2" aria-label={TITLE}><SplitWords text={TITLE} seen={seen} /></h2>
         <p className={`lp-sub fade-up${seen ? ' is-seen' : ''}`} style={{ animationDelay: '360ms' }}>
-          Reactive watches Base and Unichain and answers with callbacks, so no keeper or company has to be there. Each
-          step below is a transaction from our testnet run.
+          Under the hood: Reactive watches Base and Unichain and answers with callbacks (automatic transactions), so no
+          server or company has to stay online. Each step below is a real transaction from our testnet run.
         </p>
       </header>
 

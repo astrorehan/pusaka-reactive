@@ -16,6 +16,17 @@ export function formatEth(value: bigint) {
   return value > 0n && value < 1_000_000_000_000n ? '< 0.000001 ETH' : `≈ ${whole}.${fraction.slice(0, 6)} ETH`;
 }
 
+/** A short ETH amount for headlines, e.g. `≈ 0.0267 ETH`; pair it with the exact amount in a title. */
+export function formatEthShort(value: bigint, digits = 4) {
+  const exact = formatEther(value);
+  const [whole, fraction = ''] = exact.split('.');
+  if (fraction.length <= digits) return fraction ? `${whole}.${fraction} ETH` : `${whole} ETH`;
+  const amount = Number(exact);
+  const smallest = 10 ** -digits;
+  if (amount > 0 && amount < smallest) return `< ${smallest.toFixed(digits)} ETH`;
+  return `≈ ${amount.toLocaleString('en-US', { maximumFractionDigits: digits })} ETH`;
+}
+
 export function heirColor(index: number) {
   return `var(--heir-${(index % 5) + 1})`;
 }

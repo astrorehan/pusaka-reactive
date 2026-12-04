@@ -97,7 +97,7 @@ export function LoopSequence({ trace, demo = false, showTitle = true }: { trace:
       {showTitle && (
         <div className="pn-loop-head">
           <h3>{loop.title}</h3>
-          {total !== null && total >= 0 && <span className="pn-loop-total num">{total} s between first and last block</span>}
+          {total !== null && total >= 0 && <span className="pn-loop-total num">Done in {total} s, first to last block</span>}
         </div>
       )}
       <ol className="pn-loop-hops" aria-label={loop.title}>
@@ -285,11 +285,11 @@ function LoopTimeline({ traces, demo, loading, incomplete, retry }: {
     <section className="pn-card pn-timeline" aria-labelledby="loop-title">
       <div className="pn-card-head">
         <div>
-          <h2 id="loop-title">Reactive loop timeline</h2>
+          <h2 id="loop-title">What happened, step by step</h2>
           <p className="pn-note le-subtitle">
             {demo
-              ? 'Simulated on-chain events recorded for this example plan.'
-              : 'Recorded on-chain milestones for this plan, from owner activity to final payouts.'}
+              ? 'Each step of this demo plan, simulated in your browser. Technically, each is a Reactive loop: an on-chain event, Reactive’s reaction, then a callback.'
+              : 'Each automatic step of this plan, from the owner’s activity to the final payout. Technically, each is a Reactive loop: an on-chain event, Reactive’s reaction, then a callback, with a link to every transaction.'}
           </p>
         </div>
         {incomplete && retry && <button type="button" className="pn-text-button" onClick={retry}>Refresh</button>}

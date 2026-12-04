@@ -1,13 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, ScrollRestoration, useLocation, useMatch, useMatches } from 'react-router-dom';
 import {
-  ArrowUpRight, BookOpen, ChevronRight, FlaskConical, History, Inbox, Menu, Moon,
+  ArrowUpRight, BookOpen, ChevronRight, FlaskConical, History, Inbox, LifeBuoy, Menu, Moon,
   PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sun, X,
 } from 'lucide-react';
 import { Logo } from '../../components/Logo';
 import { WalletButton } from '../../components/WalletButton';
 import { useMedia } from '../../components/useMedia';
-import { REPO_URL } from '../../lib/links';
+import { HELP_PATH, helpPath } from '../../lib/links';
 import { activityPath } from '../../lib/pusaka/paths';
 import { useTheme } from '../../lib/useTheme';
 import './workspace-theme.css';
@@ -72,7 +72,7 @@ function Sidebar({ current, activity, dark, rail = false, drawer = false, deskto
     <div className={`pw-sidebar-body${rail ? ' pw-sidebar-body--rail' : ''}`}>
       <div className="pw-sidebar-head">
         <Link to={WORKSPACE_HOME} className="pw-brand" aria-label="Pusaka workspace" onClick={onNavigate}>
-          <span className="pw-brand-mark"><Logo size={24} /></span>
+          <span className="pw-brand-mark"><Logo size={30} /></span>
           <span className="pw-nav-label">Pusaka</span>
         </Link>
         <button type="button" className="pw-icon" aria-label={toggleLabel} title={toggleLabel} onClick={onToggle}>
@@ -88,13 +88,13 @@ function Sidebar({ current, activity, dark, rail = false, drawer = false, deskto
             title="Demo" onClick={onNavigate}>
             <FlaskConical aria-hidden /><span className="pw-nav-label">Demo</span>
           </Link>
-          <Link to="/docs" className="pw-nav-link" title="Docs" onClick={onNavigate}>
-            <BookOpen aria-hidden /><span className="pw-nav-label">Docs</span>
+          <Link to={HELP_PATH} className="pw-nav-link" aria-current={current === HELP_PATH ? 'page' : undefined}
+            title="Need help? Plain answers and a glossary" onClick={onNavigate}>
+            <LifeBuoy aria-hidden /><span className="pw-nav-label">Need help?</span>
           </Link>
-          <a href={`${REPO_URL}#readme`} target="_blank" rel="noreferrer" className="pw-nav-link"
-            title="Need help? Open the project README" onClick={onNavigate}>
-            <ArrowUpRight aria-hidden /><span className="pw-nav-label">Need help?</span>
-          </a>
+          <Link to="/docs" className="pw-nav-link" title="Technical docs: contracts, events and Reactive loops" onClick={onNavigate}>
+            <BookOpen aria-hidden /><span className="pw-nav-label">Technical docs</span>
+          </Link>
         </nav>
       </div>
       <div className="pw-sidebar-foot">
@@ -107,6 +107,14 @@ function Sidebar({ current, activity, dark, rail = false, drawer = false, deskto
         </Link>
       </div>
     </div>
+  );
+}
+
+function TestnetBadge() {
+  return (
+    <Link to={helpPath('test-mode')} className="pw-testnet" title="Test networks: free test money with no real value. Tap to learn more.">
+      <i aria-hidden />Testnets
+    </Link>
   );
 }
 
@@ -154,14 +162,41 @@ export function WorkspaceLayout({ children, latestPlan }: { children: ReactNode;
   function closeDrawer() { setDrawerKey(null); }
 
   const sidebarProps = { current, activity, desktop, dark, onAppearance: toggle };
+  const skip = (
+    <a className="skip-link" href="#workspace-main" onClick={(event) => {
+      event.preventDefault();
+      main.current?.focus({ preventScroll: true });
+      main.current?.scrollIntoView();
+    }}>Skip to content</a>
+  );
+
+  // An heir opens a shared link and has nothing to manage: no owner navigation and no wallet prompt.
+  if (heir) {
+    const appearanceLabel = dark ? 'Switch to light theme' : 'Switch to dark theme';
+    return (
+      <div className="pw-app pw-app--guest">
+        {skip}
+        <div className="pw-workspace">
+          <header className="pw-topbar pw-topbar--guest">
+            <Link to="/" className="pw-guest-brand" aria-label="Pusaka home">
+              <span className="pw-brand-mark"><Logo size={24} /></span><span>Pusaka</span>
+            </Link>
+            <TestnetBadge />
+            <Link to={HELP_PATH} className="pw-icon" aria-label="Help" title="Help"><LifeBuoy aria-hidden /></Link>
+            <button type="button" className="pw-icon" aria-label={appearanceLabel} title={appearanceLabel} onClick={toggle}>
+              {dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
+            </button>
+          </header>
+          <main id="workspace-main" tabIndex={-1} ref={main}>{children}</main>
+        </div>
+        <ScrollRestoration />
+      </div>
+    );
+  }
 
   return (
     <div className={`pw-app${rail ? ' pw-app--rail' : ''}`}>
-      <a className="skip-link" href="#workspace-main" onClick={(event) => {
-        event.preventDefault();
-        main.current?.focus({ preventScroll: true });
-        main.current?.scrollIntoView();
-      }}>Skip to content</a>
+      {skip}
       <aside className="pw-sidebar">
         <Sidebar {...sidebarProps} rail={rail} onToggle={toggleSidebar} />
       </aside>
@@ -177,7 +212,7 @@ export function WorkspaceLayout({ children, latestPlan }: { children: ReactNode;
             <ChevronRight size={14} aria-hidden />
             <strong aria-current="page">{title}</strong>
           </nav>
-          <span className="pw-testnet"><i aria-hidden />Testnets</span>
+          <TestnetBadge />
           <WalletButton key={location.key} planLink={WORKSPACE_HOME} />
         </header>
         <main id="workspace-main" tabIndex={-1} ref={main}>{children}</main>

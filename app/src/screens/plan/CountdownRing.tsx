@@ -17,10 +17,10 @@ export function CountdownRing({ status, secondsLeft, periodSeconds, settled }: P
   const running = status === 'active' || status === 'review';
   const fraction = running ? Math.min(1, Math.max(0, secondsLeft / Math.max(1, periodSeconds))) : status === 'distributed' ? 1 : 0;
   const cd = countdown(secondsLeft);
-  const next = status === 'review' ? 'until the review ends' : 'until the waiting time ends';
+  const next = status === 'review' ? 'until the heirs are paid (review period)' : 'until the waiting time ends';
   const tone = status === 'review' ? 'warn' : !running && status !== 'distributed' ? 'off' : 'ok';
   const label = running
-    ? secondsLeft > 0 ? `${cd.phrase} left ${next}` : 'Awaiting Reactive'
+    ? secondsLeft > 0 ? `${cd.phrase} left ${next}` : 'Waiting for Reactive'
     : status === 'distributed' ? settled ? 'Payout complete' : 'Home payout complete' : status === 'closed' ? 'Plan closed' : 'Status unavailable';
 
   return (

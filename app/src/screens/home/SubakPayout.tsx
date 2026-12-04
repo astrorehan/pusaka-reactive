@@ -473,9 +473,9 @@ export function SubakPayout() {
             <h3 key={`title-${mode}`} className="pf-title pf-fade">
               {payout ? (
                 <>
-                  Reactive splits <span className="num">{POT}</span>
+                  Each heir gets their share
                   <br />
-                  across Base and Unichain.
+                  of <span className="num">{POT}</span>, on both chains.
                 </>
               ) : (
                 <>
@@ -509,6 +509,7 @@ export function SubakPayout() {
                 ref={hubTileRef}
                 type="button"
                 className="pf-hub"
+                title="Reactive Network runs the plan automatically. It never holds the money: the vaults on Base and Unichain do."
                 onClick={() => setMode((m) => (m === 'payout' ? 'checkin' : 'payout'))}
                 aria-label={
                   payout
@@ -572,7 +573,7 @@ export function SubakPayout() {
                 <b>
                   {heir.name} receives <span className="num">{heir.eth} ETH</span>.
                 </b>{' '}
-                {heir.base} ETH on Base Sepolia and {heir.unichain} ETH on Unichain Sepolia.
+                In one wallet: {heir.base} ETH from Base Sepolia and {heir.unichain} ETH from Unichain Sepolia.
               </>
             ) : (
               <>

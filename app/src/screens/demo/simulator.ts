@@ -54,6 +54,8 @@ export interface Sim {
 
 export type Action =
   | { kind: 'transfer'; chain: 'base' | 'unichain' }
+  /** A plain ETH send: real wallet activity that emits no event, so it is not a sign of life. */
+  | { kind: 'plainEth' }
   | { kind: 'checkIn' }
   | { kind: 'confirm'; contact: number };
 
@@ -107,13 +109,13 @@ export function createSim(): Sim {
   log(sim, 'base', 'PlanRegistered', 'Plan created and funded with 0.08 ETH. It asks for a Unichain vault.', proof.registered);
   fly(sim, 'base', 'lasna', 'vault', 'SatelliteRequested');
   later(sim, HOP, (s) => {
-    log(s, 'lasna', 'CallbackQueued · deployFor()', 'Reactive forwards the committed split to Unichain.', proof.deployFor);
+    log(s, 'lasna', 'CallbackQueued · deployFor()', 'Reactive carries the plan’s split to Unichain.', proof.deployFor);
     fly(s, 'lasna', 'unichain', 'vault', 'deployFor()');
   });
   later(sim, 2 * HOP, (s) => {
     s.satellite = 'open';
     log(s, 'unichain', 'VaultCreated', 'Same split, same heirs. You never touched Unichain.', proof.vaultCreated);
-    s.caption = 'Your Unichain vault exists, built by Reactive. Now do nothing, or prove you are alive.';
+    s.caption = 'Your plan is set up on both chains. Now do nothing and watch, or show you’re still here.';
   });
   later(sim, 2 * HOP + 0.8, (s) => {
     log(s, 'unichain', 'AssetPledged', '30 USDC pledged. It stays in your wallet until a payout runs.');
@@ -145,6 +147,7 @@ export function step(sim: Sim, dt: number) {
 export function canAct(sim: Sim, action: Action) {
   switch (action.kind) {
     case 'transfer': return (sim.status === 'active' || sim.status === 'review') && !sim.busy.heartbeat;
+    case 'plainEth': return sim.status === 'active' || sim.status === 'review';
     case 'checkIn': return sim.status === 'active' || (sim.status === 'review' && sim.now < (reviewEnd(sim) ?? 0));
     case 'confirm': return sim.status === 'active' && !sim.contacts[action.contact];
   }
@@ -153,24 +156,27 @@ export function canAct(sim: Sim, action: Action) {
 export function act(sim: Sim, action: Action) {
   if (!canAct(sim, action)) return;
   if (action.kind === 'transfer') transfer(sim, action.chain);
-  else if (action.kind === 'checkIn') {
+  else if (action.kind === 'plainEth') {
+    log(sim, 'base', 'No event', 'You sent plain ETH on Base. It emits no event, so Reactive doesn’t see it. The clock keeps running.');
+    sim.caption = 'Plain ETH sends don’t count as a sign of life. Check in, or send WETH or USDC instead.';
+  } else if (action.kind === 'checkIn') {
     const stopping = sim.status === 'review';
     recordHeartbeat(sim, sim.now);
-    log(sim, 'base', 'CheckIn', stopping ? 'You checked in directly on Base. The claim is cancelled.' : 'You checked in directly on Base. The waiting time starts again.');
-    sim.caption = stopping ? 'Claim stopped. The owner always has the last word during review.' : 'Checked in on Base. The clock is full again.';
+    log(sim, 'base', 'CheckIn', stopping ? 'You pressed Check in on Base. The payout is cancelled.' : 'You pressed Check in on Base. The waiting time starts again.');
+    sim.caption = stopping ? 'Payout stopped. During the countdown, the owner always has the last word.' : 'Checked in on Base. The clock is full again.';
   } else confirmContact(sim, action.contact);
 }
 
 function transfer(sim: Sim, chain: 'base' | 'unichain') {
   const observedAt = sim.now;
-  const token = chain === 'unichain' ? 'USDC' : 'ETH';
+  const token = chain === 'unichain' ? 'USDC' : 'WETH';
   sim.busy.heartbeat = true;
   log(sim, chain, 'Transfer', `You sent ${token} on ${chain === 'base' ? 'Base' : 'Unichain'}. Ordinary activity, no Pusaka app involved.`,
     chain === 'unichain' ? proof.transfer : undefined);
   sim.caption = `Reactive is watching your wallet on ${chain === 'base' ? 'Base' : 'Unichain'}. It saw that transfer.`;
   fly(sim, chain, 'lasna', 'heartbeat', 'Transfer');
   later(sim, HOP, (s) => {
-    log(s, 'lasna', 'HeartbeatQueued', 'Reactive turns the transfer into a heartbeat for Base.', proof.heartbeatQueued);
+    log(s, 'lasna', 'HeartbeatQueued', 'Reactive turns the transfer into a sign of life (a heartbeat) for Base.', proof.heartbeatQueued);
     fly(s, 'lasna', 'base', 'heartbeat', 'heartbeat()');
   });
   later(sim, 2 * HOP, (s) => {
@@ -178,16 +184,16 @@ function transfer(sim: Sim, chain: 'base' | 'unichain') {
     if (s.status === 'paying' || s.status === 'paid') return;
     const end = reviewEnd(s);
     if (s.status === 'review' && end !== null && s.now >= end) {
-      log(s, 'base', 'Heartbeat ignored', 'The review had already ended, so the payout goes ahead.');
+      log(s, 'base', 'Heartbeat ignored', 'Too late: the countdown had already ended, so the payout goes ahead.');
       return;
     }
     if (s.status === 'active' && observedAt + WAIT <= s.now) return;
     const stopping = s.status === 'review';
     recordHeartbeat(s, observedAt);
-    log(s, 'base', 'Heartbeat', stopping ? 'Proof of life during review: the claim is cancelled.' : `New deadline set, ${WAIT} s from the transfer.`, proof.heartbeat);
+    log(s, 'base', 'Heartbeat', stopping ? 'A sign of life during the countdown: the payout is cancelled.' : `Waiting time restarted: the new deadline is ${WAIT} s after the transfer.`, proof.heartbeat);
     s.caption = stopping
-      ? 'Your transfer reached Base in time and cancelled the claim. Nobody had to press a button.'
-      : 'Proof of life crossed from one chain to another in about a second. The clock is full again.';
+      ? 'Your transfer reached Base in time and cancelled the payout. Nobody had to press a button.'
+      : 'Your sign of life crossed from one chain to another in about a second. The clock is full again.';
   });
 }
 
@@ -204,7 +210,7 @@ function confirmContact(sim: Sim, contact: number) {
   sim.contacts[contact] = true;
   const count = sim.contacts.filter(Boolean).length;
   log(sim, 'base', 'WitnessConfirmed', `Trusted contact ${contact + 1} confirmed (${count} of 2 needed).`);
-  sim.caption = count < 2 ? 'One contact confirmed. One more opens the claim early.' : sim.caption;
+  sim.caption = count < 2 ? 'One contact confirmed. One more starts the payout countdown early.' : sim.caption;
   if (count >= 2) openClaim(sim, 'contacts');
 }
 
@@ -214,9 +220,9 @@ function openClaim(sim: Sim, reason: 'inactivity' | 'contacts') {
   sim.claimReason = reason;
   sim.revision += 1;
   log(sim, 'base', 'ClaimOpened', reason === 'contacts'
-    ? `Two contacts opened the claim. Review runs for ${REVIEW} s.`
-    : `The waiting time ran out. Review runs for ${REVIEW} s.`, reason === 'inactivity' ? proof.claimOpened : undefined);
-  sim.caption = 'Claim open. You can still stop it: send any token or check in before the review ends.';
+    ? `Two contacts confirmed, so the payout countdown (review) runs for ${REVIEW} s.`
+    : `The waiting time ran out, so the payout countdown (review) runs for ${REVIEW} s.`, reason === 'inactivity' ? proof.claimOpened : undefined);
+  sim.caption = 'The payout countdown has started. You can still stop it: check in, or send WETH or USDC, before it ends.';
 }
 
 function cronTick(sim: Sim) {
@@ -224,30 +230,30 @@ function cronTick(sim: Sim) {
   sim.cron.lastAt = sim.now;
   const end = reviewEnd(sim);
   if (sim.busy.reactive) {
-    sim.cron.lastNote = 'Callback in flight';
+    sim.cron.lastNote = 'Callback on its way';
   } else if (sim.status === 'active' && sim.now >= deadline(sim)) {
     sim.cron.lastNote = 'Deadline passed';
     sim.busy.reactive = true;
     const revision = sim.revision;
-    log(sim, 'lasna', 'Cron100', 'A scheduled tick finds the waiting time has passed.', proof.claimTick);
-    log(sim, 'lasna', 'CallbackQueued · triggerByInactivity()', 'Lasna asks Base to open the claim.', proof.claimQueued);
-    sim.caption = 'Silence emits no event. Reactive’s clock noticed the deadline and calls Base.';
+    log(sim, 'lasna', 'Cron100', 'Reactive’s scheduled check finds the waiting time has passed.', proof.claimTick);
+    log(sim, 'lasna', 'CallbackQueued · triggerByInactivity()', 'Reactive asks Base to start the payout countdown.', proof.claimQueued);
+    sim.caption = 'Silence emits no event, so Reactive’s own clock checks the deadline, then calls Base.';
     fly(sim, 'lasna', 'base', 'claim', 'triggerByInactivity()');
     later(sim, HOP, (s) => {
       s.busy.reactive = false;
       if (revision !== s.revision || s.status !== 'active') {
-        log(s, 'base', 'Callback ignored', 'The plan changed while the callback travelled, so nothing happens.');
+        log(s, 'base', 'Callback ignored', 'The plan changed while Reactive’s call travelled, so nothing happens.');
         return;
       }
       openClaim(s, 'inactivity');
     });
   } else if (sim.status === 'review' && end !== null && sim.now >= end) {
-    sim.cron.lastNote = 'Review ended';
+    sim.cron.lastNote = 'Countdown ended';
     sim.busy.reactive = true;
     sim.status = 'paying';
-    log(sim, 'lasna', 'Cron100', 'A scheduled tick finds the review has ended.', proof.payoutTick);
-    log(sim, 'lasna', 'CallbackQueued · finalize()', 'Lasna asks the plan to pay out.', proof.finalizeQueued);
-    sim.caption = 'Review over and nobody objected. Reactive tells Base to pay the heirs.';
+    log(sim, 'lasna', 'Cron100', 'Reactive’s scheduled check finds the countdown has ended.', proof.payoutTick);
+    log(sim, 'lasna', 'CallbackQueued · finalize()', 'Reactive asks the plan on Base to pay out.', proof.finalizeQueued);
+    sim.caption = 'The countdown ended and nobody stopped it. Reactive tells Base to pay the heirs.';
     fly(sim, 'lasna', 'base', 'payout', 'finalize()');
     later(sim, HOP, payBase);
   } else {
@@ -281,7 +287,7 @@ function payUnichain(sim: Sim) {
   later(sim, 1.6, (s) => {
     s.busy.reactive = false;
     s.status = 'paid';
-    s.caption = 'Both chains paid, in the same shares. No keeper, no server, no relayer.';
+    s.caption = 'Both chains paid, in the same shares. No server or company stepped in: no keeper, no relayer.';
   });
 }
 

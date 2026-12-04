@@ -1,5 +1,7 @@
+import { Link } from 'react-router-dom';
 import { ArrowRight, Link2 } from 'lucide-react';
 import { Button, ButtonLink } from '../../components/Button';
+import { FAUCET_URL, helpPath } from '../../lib/links';
 import { SplitWords } from './motion';
 import { useInView } from './useInView';
 import { BASE } from '../../lib/asset';
@@ -14,7 +16,10 @@ export function HeirBand({ onOpenLink }: { onOpenLink: () => void }) {
       <div className={`hb-card fade-up${seen ? ' is-seen' : ''}`}>
         <div className="hb-copy">
           <h2 id="hb-title" className="hb-title">Someone made you an heir?</h2>
-          <p className="lp-sub">Open your link to see how much you’ll receive on each chain and when. The funds arrive at your address automatically, with no wallet connection or gas needed.</p>
+          <p className="lp-sub">
+            Open your link to see how much you’ll receive and when. Your share is sent straight to your wallet: nothing to sign,
+            no fees (gas). No wallet yet? <Link to={helpPath('wallet')}>See how to get one</Link>.
+          </p>
           <Button type="button" size="lg" icon={<Link2 />} className="hb-btn pill-fx" onClick={onOpenLink}>
             Open a plan link
           </Button>
@@ -24,7 +29,7 @@ export function HeirBand({ onOpenLink }: { onOpenLink: () => void }) {
           <div className="hb-share glass-lite">
             <span className="hb-share__who"><span className="hb-share__dot" />{HEIRS[0].name}’s share</span>
             <strong className="num">{HEIRS[0].eth} ETH</strong>
-            <span className="hb-share__when">Base and Unichain after review</span>
+            <span className="hb-share__when">Sent to your wallet after review</span>
           </div>
         </div>
       </div>
@@ -40,7 +45,8 @@ export function ClosingCta() {
         <div className="cta__copy">
           <h2 id="cta-title" className="lp-display" aria-label={CTA_TITLE}><SplitWords text={CTA_TITLE} seen={seen} /></h2>
           <p className={`lp-sub rise-in${seen ? ' is-seen' : ''}`} style={{ animationDelay: '380ms' }}>
-            Start with the interactive demo or create a plan with test ETH on Base Sepolia.
+            Start with the interactive demo, or create a plan with test ETH on Base Sepolia. Test ETH is{' '}
+            <a href={FAUCET_URL} target="_blank" rel="noreferrer">free from a faucet</a> and has no real value.
           </p>
           <div className={`cta__btns rise-in${seen ? ' is-seen' : ''}`} style={{ animationDelay: '480ms' }}>
             <ButtonLink to="/new" size="lg" className="pill-fx btn--gold-shine">

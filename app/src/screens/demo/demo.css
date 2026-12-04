@@ -160,6 +160,7 @@
 .sim-cron[data-hot='true'] .sim-radar-pulse { border-color: var(--s-amber); }
 @keyframes sim-pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(4.6); opacity: 0; } }
 .sim-watch { margin: 0; font-size: 12px; line-height: 1.35; color: var(--s-muted); max-width: 22ch; }
+.sim-watch .mono { font-size: 11px; }
 
 /* Unichain vault. */
 .sim-sat { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
@@ -280,9 +281,10 @@
 }
 .sim-entry:first-child { border-top: 0; }
 .sim-entry p { margin: 0; }
-.sim-entry code { font: 600 13px/1.4 var(--font-mono); }
+.sim-entry-note { font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+.sim-entry .sim-entry-meta { margin-top: 2px; color: var(--text-muted); font-size: 12px; }
+.sim-entry code { font: 500 11.5px/1.4 var(--font-mono); color: var(--text-muted); }
 .sim-entry-chain { margin-left: 8px; font-size: 12px; color: var(--text-muted); }
-.sim-entry-note { font-size: 13px; color: var(--text-muted); line-height: 1.4; }
 .sim-entry-time { font-size: 12px; color: var(--text-muted); padding-top: 2px; }
 .sim-entry-proof { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 600; color: var(--accent-text); white-space: nowrap; padding-top: 1px; min-width: 56px; }
 @keyframes sim-in { from { opacity: 0; transform: translateY(-6px); } }

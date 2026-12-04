@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowUpRight, Gift, Link2 } from 'lucide-react';
-import { isAddressEqual, type Address } from 'viem';
+import { ArrowLeft, ArrowUpRight, Gift, Link2, ListChecks } from 'lucide-react';
+import { formatEther, isAddressEqual, type Address } from 'viem';
 import { Button, ButtonLink } from '../../components/Button';
 import { ChainBadge } from '../../components/ChainMark';
 import { CopyButton } from '../../components/CopyButton';
+import { HelpLink } from '../../components/HelpLink';
 import { StateMessage } from '../../components/StateMessage';
-import { formatEth, heirColor, sharePercent } from '../../lib/format';
+import { formatEth, formatEthShort, heirColor, sharePercent } from '../../lib/format';
 import { addressFrom, addressUrl, networks } from '../../lib/pusaka/chains';
 import { availableShares, bequestAmount, MAX_BEQUEST_SHARE, WAD } from '../../lib/pusaka/math';
 import { planPath } from '../../lib/pusaka/paths';
@@ -15,6 +16,7 @@ import { pendingAction } from '../../lib/pusaka/useTransaction';
 import { Logo } from '../../components/Logo';
 import { ActionSheet, type SavedAction } from './ActionSheet';
 import { ActionResult, TxLink } from './bits';
+import { sumKnownAmounts } from './payoutMath';
 import { knownHeirName, payoutTiming, statusLabel } from './planLabels';
 import { PlanMessage } from './PlanMessage';
 import { SharePanel } from './SharePanel';
@@ -37,6 +39,23 @@ export function HeirScreen() {
     now={view.now} refresh={view.refresh} />;
 }
 
+/** One sentence on where the payout stands, for someone who has never used the app. */
+function heirStatus(plan: Plan, paidAll: boolean, deferred: boolean) {
+  if (deferred) return 'Part of your share couldn’t be sent automatically. It is kept for you: withdraw it below.';
+  switch (plan.status) {
+    case 'active':
+      return 'Nothing is paid while the owner is active. If they show no sign of life for the whole waiting time, a last review period starts, and then the plan pays you by itself.';
+    case 'review':
+      return 'The owner has gone quiet, so the payout countdown has started. Unless the owner stops it, you are paid automatically when it ends.';
+    case 'distributed':
+      return paidAll ? 'Paid. Your share went straight to your wallet.' : 'The first payout is done. The rest follows automatically within minutes.';
+    case 'closed':
+      return 'The owner closed this plan, so nothing will be paid from it.';
+    default:
+      return 'The plan’s status can’t be read right now. Try again in a moment.';
+  }
+}
+
 function HeirDetail({ plan, recipient, index, bequest, now, refresh }: {
   plan: Plan; recipient: Address; index: number; bequest?: bigint; now: number; refresh(): void;
 }) {
@@ -50,6 +69,19 @@ function HeirDetail({ plan, recipient, index, bequest, now, refresh }: {
   function estimate(balance: bigint) {
     return bequest !== undefined ? bequestAmount(balance, bequest) : availableShares(balance, plan.heirs, plan.bequest?.share)[index];
   }
+  const rows = plan.vaults.map((vault) => {
+    const payment = vault.payments?.[recipient.toLowerCase()];
+    const amount = plan.status === 'closed' || vault.state === 'unknown' ? null : vault.state === 'paid'
+      ? plan.demo && vault.paid !== null ? estimate(vault.paid) : vault.payments ? payment?.amount ?? 0n : null
+      : vault.balance === null ? null : estimate(vault.balance);
+    return { vault, payment, amount: amount ?? null };
+  });
+  const paidAll = rows.length > 0 && rows.every(({ vault }) => vault.state === 'paid');
+  const deferred = rows.some(({ payment }) => payment?.deferred);
+  const total = plan.status === 'closed' ? null : sumKnownAmounts(rows.map(({ amount }) => amount));
+  const whole = bequest !== undefined ? 'of each vault, as a bequest: a gift paid before the heirs’ shares'
+    : plan.bequest ? 'of the plan, after the bequest (a gift paid first)' : 'of the plan';
+  const funded = rows.filter(({ amount }) => amount !== null && amount > 0n).map(({ vault }) => networks[vault.chain].label);
 
   function onClose() { setRecovery((previous) => previous && { ...previous, open: false }); }
   function onSaved(result: SavedAction) { setMessage(result); onClose(); refresh(); }
@@ -68,42 +100,64 @@ function HeirDetail({ plan, recipient, index, bequest, now, refresh }: {
         </div>
         <div className="pn-heir-summary__main">
           <h1 id="heir-title">{bequest !== undefined ? 'Your bequest' : name ? name + '’s inheritance' : 'Your inheritance'}</h1>
-          <p className="pn-share-value num">{shareLabel}</p>
-          <p className="pn-note">{bequest !== undefined ? 'Your bequest is allocated before the heirs receive their shares.'
-            : plan.bequest ? 'Your share of the estate remaining after the bequest.' : 'Your share on each funded chain.'}
-            {' '}Payouts go directly to your receiving address.</p>
+          {total !== null ? (
+            <>
+              <p className="pn-heir-amount-label">{paidAll ? 'You received' : 'Your share today'}</p>
+              <p className="pn-share-value pn-share-value--eth num" title={`${formatEther(total)} ETH`}>
+                {formatEthShort(total).replace(/ ETH$/, '')}<span className="pn-share-unit">ETH</span>
+              </p>
+              <p className="pn-note">
+                {shareLabel} {whole}.{' '}
+                {plan.demo ? 'Simulated ETH.' : 'Test ETH with no real value.'}
+                {!paidAll && total > 0n && ' The amount follows what the plan holds, so it can still change.'}
+                {!paidAll && total === 0n && ' The plan holds no ETH yet.'}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="pn-share-value num">{shareLabel}</p>
+              <p className="pn-note">Your share {whole}.</p>
+            </>
+          )}
+          <p className="pn-heir-status">{heirStatus(plan, paidAll, deferred)}</p>
         </div>
         <div className="pn-recipient">
-          <div><span className="pn-note">Receiving address</span><span className="mono">{recipient}</span></div>
-          <CopyButton size="sm" value={recipient} label="Copy receiving address" />
+          <div>
+            <span className="pn-note">Your wallet</span>
+            <span className="mono">{recipient}</span>
+            <span className="pn-note">Payouts go straight here. Check that this is your address.</span>
+          </div>
+          <CopyButton size="sm" value={recipient} label="Copy your wallet address" />
         </div>
       </section>
-      {plan.demo && <p className="pn-note">Demo mode. Balances and payouts are simulated.</p>}
+      {plan.demo && <p className="pn-note">Demo: balances and payouts are simulated. No real money moves.</p>}
       {message && <ActionResult message={message} />}
       <section className="pn-card" aria-labelledby="payout-title">
-        <div className="pn-card-head"><h2 id="payout-title">Your payout by chain</h2></div>
+        <div className="pn-card-head">
+          <div>
+            <h2 id="payout-title">Your share on each network</h2>
+            {rows.length > 1 && <p className="pn-note">The plan keeps ETH on two networks and pays your share from each, to the same wallet.</p>}
+          </div>
+        </div>
         <ul className="pn-rows pn-heir-chains">
-          {plan.vaults.map((vault) => {
-            const payment = vault.payments?.[recipient.toLowerCase()];
-            const amount = plan.status === 'closed' || vault.state === 'unknown' ? null : vault.state === 'paid'
-              ? plan.demo && vault.paid !== null ? estimate(vault.paid) : vault.payments ? payment?.amount ?? 0n : null
-              : vault.balance === null ? null : estimate(vault.balance);
+          {rows.map(({ vault, payment, amount }) => {
             const timing = payment?.deferred ? 'Automatic transfer deferred' : payoutTiming(plan, vault, now);
             const hasPending = pendingAction(plan, { kind: 'recover', chain: vault.chain }, vault.chain, recipient);
+            const empty = vault.state === 'paid' && amount === 0n;
             return (
               <li key={vault.chain}>
                 <div className="pn-heir-chain-head">
                   <ChainBadge chain={vault.chain} size="md" />
                   <div>
                     <strong>{networks[vault.chain].label}</strong>
-                    <p className="pn-note">{timing}</p>
+                    <p className="pn-note">{empty ? 'This vault was empty, so there was nothing to pay from it.' : timing}</p>
                     {vault.payoutHash ? <TxLink network={vault.chain} hash={vault.payoutHash}>View payout</TxLink>
                       : !plan.demo && <a className="pn-external" href={addressUrl(vault.chain, vault.address)} target="_blank" rel="noreferrer">View vault <ArrowUpRight size={14} aria-hidden /></a>}
                   </div>
                 </div>
                 <div className="pn-heir-chain-amount">
-                  <strong className="num">{amount == null ? '—' : formatEth(amount)}</strong>
-                  <span className="pn-note">{amount == null ? 'Amount unavailable' : payment?.deferred ? 'Reserved for you' : vault.state === 'paid' ? 'Received' : 'Estimated share'}</span>
+                  <strong className="num" title={amount === null ? undefined : `${formatEther(amount)} ETH`}>{amount === null ? '—' : formatEth(amount)}</strong>
+                  <span className="pn-note">{amount === null ? 'Amount unavailable' : payment?.deferred ? 'Reserved for you' : empty ? 'Nothing to pay' : vault.state === 'paid' ? 'Received' : 'Estimated share'}</span>
                 </div>
                 {(payment?.deferred || hasPending) && (
                   <div className="pn-deferred">
@@ -115,6 +169,21 @@ function HeirDetail({ plan, recipient, index, bequest, now, refresh }: {
             );
           })}
         </ul>
+      </section>
+      <section className="pn-card pn-heir-next" aria-labelledby="next-title">
+        <div className="pn-card-head"><h2 id="next-title">What happens next</h2><ListChecks size={20} aria-hidden /></div>
+        <ul className="pn-heir-next__list">
+          {paidAll
+            ? <li>Your share is in your wallet. Open your wallet app, such as MetaMask or Rabby, on {funded.length ? funded.join(' and ') : 'the network above'} to see it.</li>
+            : <li>You don’t need to do anything: no app, no fees, no sign-up. When the time comes, the plan sends your share to the wallet above by itself.</li>}
+          {!paidAll && plan.status !== 'closed' && <li>Keep this link. It always shows your share and when it will be paid.</li>}
+          {!plan.demo && <li>Pusaka runs on test networks for now, so this ETH is test money with no real value.</li>}
+        </ul>
+        <p className="pn-note">Technically: each vault contract sends the payout itself when Reactive Network triggers it with a callback, so heirs pay no gas.</p>
+        <div className="pn-actions">
+          <HelpLink topic="wallet">What is a wallet?</HelpLink>
+          <HelpLink topic="claim">How the payout works</HelpLink>
+        </div>
       </section>
       <Button type="button" variant="secondary" icon={<Link2 />} className="pn-fit" onClick={() => setShare(true)}>Share this link</Button>
       <SharePanel open={share} onClose={() => setShare(false)} plan={plan} now={now} selectedRecipient={recipient} />

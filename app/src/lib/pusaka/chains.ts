@@ -33,6 +33,19 @@ export function addressFrom(value: string | undefined): Address | null {
   return clean && isAddress(clean) && clean.toLowerCase() !== zeroAddress ? getAddress(clean) : null;
 }
 
+/** Why a value that `addressFrom` rejected is not a wallet address, in words a newcomer can act on. */
+export function addressProblem(value: string) {
+  const clean = value.trim();
+  const hex = clean.replace(/^0x/i, '');
+  if (!clean) return 'Enter a wallet address: 0x followed by 40 letters and numbers.';
+  if (clean.includes('@')) return 'This looks like an email. Enter a crypto wallet address instead: 0x followed by 40 letters and numbers.';
+  if (!/^0x/i.test(clean)) return /^[0-9a-f]{40}$/i.test(clean) ? 'Add 0x at the start of the address.' : 'A wallet address starts with 0x. Copy it from the wallet app.';
+  if (!/^[0-9a-f]*$/i.test(hex)) return 'After 0x, a wallet address only uses the numbers 0–9 and the letters a–f. Copy it again from the wallet app.';
+  if (hex.length !== 40) return `This address has ${hex.length} characters after 0x; a wallet address has 40. Copy it again from the wallet app.`;
+  if (/^0+$/.test(hex)) return 'This is the zero address, which nobody owns. Enter a real wallet address.';
+  return 'This address has a typo: its capital letters don’t match its checksum. Copy it again from the wallet app.';
+}
+
 export const registry = addressFrom(import.meta.env.VITE_REGISTRY_ADDRESS);
 export const satelliteFactory = addressFrom(import.meta.env.VITE_SATELLITE_FACTORY_ADDRESS);
 export const reactiveContract = addressFrom(import.meta.env.VITE_REACTIVE_ADDRESS);

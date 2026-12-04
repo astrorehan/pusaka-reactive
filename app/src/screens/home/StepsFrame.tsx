@@ -14,9 +14,9 @@ import { BASE } from '../../lib/asset';
 import { HEIRS } from './payoutHeirs';
 
 const STEPS = [
-  { title: 'Set up your plan', line: 'Choose heirs, shares, three trusted contacts, and how long to wait and review. One Base transaction sets up both chains.' },
-  { title: 'Show you’re still here', line: 'An outgoing WETH or USDC transfer on Base or Unichain, a vault deposit or a check-in starts the wait again.' },
-  { title: 'Let Reactive handle the rest', line: 'A claim opens when the wait runs out, or sooner if two of your three trusted contacts confirm. After review, Reactive pays every heir on each funded chain.' },
+  { title: 'Set up your plan', line: 'Choose heirs and shares, three trusted contacts, and how long to wait. You approve once: one Base transaction sets up both chains.' },
+  { title: 'Show you’re still here', line: 'Press “I’m still here” now and then, or just use your wallet: WETH or USDC transfers on Base or Unichain count. Plain ETH doesn’t.' },
+  { title: 'Let Reactive handle the rest', line: 'Go quiet and the payout countdown starts, or sooner if two of your three trusted contacts confirm. You can still cancel; then Reactive pays every heir on each chain.' },
 ];
 
 const PERIOD = 180 * 86400;

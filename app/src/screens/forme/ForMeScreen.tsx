@@ -1,20 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query';
 import { ArrowRight, Gift, RefreshCw, Users } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Address } from 'viem';
 import { useConnection } from 'wagmi';
 import { Button, ButtonLink } from '../../components/Button';
 import { WalletButton } from '../../components/WalletButton';
 import { formatEth, shortAddress } from '../../lib/format';
 import { PlanNotFound, readLivePlan } from '../../lib/pusaka/adapter';
-import { demoDefault } from '../../lib/pusaka/chains';
+import { addressFrom, addressProblem, demoDefault } from '../../lib/pusaka/chains';
 import { readDemo } from '../../lib/pusaka/demo';
 import { groupListings, mergeRoles, planRoles, registryStartBlock, scanListings, type ListedPlan, type Role } from '../../lib/pusaka/forMe';
 import { unixNow } from '../../lib/pusaka/math';
 import { heirPath, planPath } from '../../lib/pusaka/paths';
 import type { Plan } from '../../lib/pusaka/types';
 import { deadlineText, EXAMPLE_VIEWERS, formatDeadline, ROLE_LABEL, shareEstimate, statusText } from './forMeView';
+import '../home/open-link-dialog.css';
 import './forme.css';
 
 /** Scan steps loaded without asking: about one day of Base Sepolia blocks. */
@@ -34,33 +35,78 @@ export function ForMeScreen() {
   const [params] = useSearchParams();
   const { address, status } = useConnection();
   const example = demoDefault || params.get('example') === '1';
+  const lookup = addressFrom(params.get('address') ?? undefined);
   return (
     <div className="pw-page fm enter">
       <header className="pw-heading">
         <div>
           <h1>Plans for me</h1>
-          <p>Plans that name your wallet as an heir, the bequest recipient or a trusted contact.</p>
+          <p>
+            Plans that name your wallet: as an heir, as the bequest recipient (someone left you a gift), or as a trusted contact
+            (someone the owner trusts to confirm they can’t be reached).
+          </p>
         </div>
       </header>
       {example ? <ExamplePlans canLeave={!demoDefault} />
-        : address ? <WalletPlans key={address} wallet={address} />
-          : <ConnectPrompt connecting={status === 'connecting' || status === 'reconnecting'} />}
+        : lookup ? <LookupPlans wallet={lookup} />
+          : address ? <WalletPlans key={address} wallet={address} />
+            : <ConnectPrompt connecting={status === 'connecting' || status === 'reconnecting'} />}
     </div>
   );
 }
 
 function ConnectPrompt({ connecting }: { connecting: boolean }) {
   return (
-    <section className="pw-card pw-empty" aria-label="Connect a wallet">
+    <section className="pw-card pw-empty" aria-label="Find plans that name your wallet">
       <span className="pw-symbol pw-symbol--accent"><Users size={21} aria-hidden /></span>
-      <h2>Connect the wallet you were named with</h2>
+      <h2>Were you named in a plan?</h2>
       <p role={connecting ? 'status' : undefined}>
         {connecting ? 'Connecting your wallet…'
-          : 'Pusaka looks up the registry on Base Sepolia for plans that list this address. Nothing is signed or sent.'}
+          : 'Connect the wallet you were named with, or paste its address below. Pusaka only reads the public plan registry on Base Sepolia. Nothing is signed or sent.'}
       </p>
       <WalletButton />
+      <AddressLookup />
+      <p className="pw-fine">Got a link from the plan’s owner? <Link to="/plan">Open it here</Link>.</p>
       <Link className="pw-link" to={EXAMPLE_PATH}>See an example</Link>
     </section>
+  );
+}
+
+/** Looking up plans only reads public logs, so a pasted address works as well as a connected wallet. */
+function AddressLookup() {
+  const id = useId();
+  const navigate = useNavigate();
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const wallet = addressFrom(value);
+    if (wallet) void navigate(`/for-me?address=${wallet}`);
+    else setError(addressProblem(value));
+  }
+  return (
+    <form className="fm-lookup" onSubmit={submit} noValidate>
+      <label className="olink__label" htmlFor={id}>Or check a wallet address</label>
+      <div className="fm-lookup__row">
+        <input className="olink__input mono" id={id} value={value} placeholder="0x…" autoCapitalize="off" autoComplete="off"
+          spellCheck={false} aria-invalid={!!error || undefined} aria-describedby={error ? `${id}-error` : undefined}
+          onChange={(event) => { setValue(event.target.value); setError(''); }} />
+        <Button type="submit" variant="secondary">Check</Button>
+      </div>
+      {error && <p id={`${id}-error`} className="olink__error" role="alert">{error}</p>}
+    </form>
+  );
+}
+
+function LookupPlans({ wallet }: { wallet: Address }) {
+  return (
+    <>
+      <p className="pw-fine fm-lookup-note">
+        Showing plans that name <span className="mono" title={wallet}>{shortAddress(wallet)}</span>. Only public data is read.{' '}
+        <Link to="/for-me">Check another address</Link>
+      </p>
+      <WalletPlans key={wallet} wallet={wallet} />
+    </>
   );
 }
 

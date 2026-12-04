@@ -1,0 +1,13 @@
+/* "What does this mean?": a quiet inline link to one answer on the help page. */
+.help-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 560;
+  text-decoration: none;
+}
+.help-link svg { flex: none; }
+.help-link:hover { text-decoration: underline; text-underline-offset: 3px; }

@@ -7,7 +7,7 @@ import { Scrollbar } from './Scrollbar';
 import { DockNav } from './DockNav';
 import { WalletButton } from './WalletButton';
 import { usePillFx } from './pillFx';
-import { REPO_URL } from '../lib/links';
+import { HELP_PATH, helpPath, REPO_URL } from '../lib/links';
 import { useTheme } from '../lib/useTheme';
 import './shell.css';
 
@@ -30,6 +30,7 @@ function PhoneMenu({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () =
             <li><NavLink to="/demo" className="menu-item">Demo</NavLink></li>
             <li><NavLink to="/plan" className="menu-item">Find a plan</NavLink></li>
             <li><NavLink to="/new" className="menu-item">Create a plan</NavLink></li>
+            <li><NavLink to={HELP_PATH} className="menu-item">Help</NavLink></li>
             <li><a href={REPO_URL} target="_blank" rel="noreferrer" className="menu-item">GitHub <ExternalLink aria-hidden className="menu-item__ext" /></a></li>
           </ul>
         </nav>
@@ -116,7 +117,7 @@ export function AppShell() {
                 <Logo size={26} />
                 <span className="brand__name">Pusaka</span>
               </Link>
-              <span className="testnet-badge">Testnets</span>
+              <Link to={helpPath('test-mode')} className="testnet-badge" title="Test networks: free test money with no real value. Tap to learn more.">Testnets</Link>
             </div>
             <DockNav />
             <div className="header__actions">

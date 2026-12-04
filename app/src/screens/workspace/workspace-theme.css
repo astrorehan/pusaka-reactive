@@ -12,6 +12,11 @@
   --pw-sidebar-bg: var(--surface);
   --pw-active: #efe2c9;
   --pw-active-text: #131b33;
+  --pw-testnet-bg: #fff3e0;
+  --pw-testnet-bg-hover: #ffeacb;
+  --pw-testnet-border: #f3cf96;
+  --pw-testnet-text: #8f4a00;
+  --pw-testnet-dot: #f28c0f;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -19,10 +24,20 @@
     --pw-sidebar-bg: #111b2b;
     --pw-active: #f0d6ae;
     --pw-active-text: #201b21;
+    --pw-testnet-bg: rgb(255 170 51 / 0.1);
+    --pw-testnet-bg-hover: rgb(255 170 51 / 0.16);
+    --pw-testnet-border: rgb(255 170 51 / 0.34);
+    --pw-testnet-text: #ffc46b;
+    --pw-testnet-dot: #ffaa33;
   }
 }
 :root[data-theme='dark'] .pw-app {
   --pw-sidebar-bg: #111b2b;
   --pw-active: #f0d6ae;
   --pw-active-text: #201b21;
+  --pw-testnet-bg: rgb(255 170 51 / 0.1);
+  --pw-testnet-bg-hover: rgb(255 170 51 / 0.16);
+  --pw-testnet-border: rgb(255 170 51 / 0.34);
+  --pw-testnet-text: #ffc46b;
+  --pw-testnet-dot: #ffaa33;
 }

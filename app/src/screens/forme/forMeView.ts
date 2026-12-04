@@ -15,7 +15,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 const STATUS: Record<PlanStatus, string> = {
   active: 'Active',
-  review: 'Under review',
+  review: 'Payout countdown',
   distributed: 'Paid',
   closed: 'Closed',
   unknown: 'Status unavailable',
@@ -33,14 +33,14 @@ export function deadlineText(plan: Plan, now: number) {
       const deadline = inactivityDeadline(plan);
       return deadline > now
         ? { label: 'Owner check-in due in', value: countdown(deadline - now).phrase, at: deadline }
-        : { label: 'Check-in deadline', value: 'Passed. A claim can open now.', at: deadline };
+        : { label: 'Check-in deadline', value: 'Passed. The payout countdown can start now.', at: deadline };
     }
     case 'review': {
       const end = reviewDeadline(plan);
-      if (end === null) return { label: 'Review ends', value: 'After the review period', at: null };
+      if (end === null) return { label: 'Countdown ends', value: 'After the review period', at: null };
       return end > now
-        ? { label: 'Review ends in', value: countdown(end - now).phrase, at: end }
-        : { label: 'Review ended', value: 'Waiting for the payout', at: end };
+        ? { label: 'Payout countdown ends in', value: countdown(end - now).phrase, at: end }
+        : { label: 'Countdown ended', value: 'Waiting for the automatic payout', at: end };
     }
     case 'distributed':
       return { label: 'Payout', value: plan.vaults.every((vault) => vault.state === 'paid') ? 'Complete' : 'Waiting for the Unichain vault', at: null };

@@ -320,6 +320,8 @@
   text-wrap: pretty;
 }
 .docs-story__muted { color: var(--text-muted); }
+/* A pill is an atomic inline, so a line may break right after it; keep its comma with it. */
+.docs-nobr { white-space: nowrap; }
 .docs-pill {
   display: inline-flex; align-items: center; gap: 0.32em;
   margin-inline: 0.04em; padding: 0.1em 0.52em 0.1em 0.26em;
@@ -672,8 +674,9 @@
 .dx-sub code, .dx-note code {
   padding: 1px 6px; border-radius: 6px;
   font-family: var(--font-mono); font-size: 0.86em; color: var(--text); background: var(--dx-well);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
+code.dx-whole { white-space: nowrap; }
 .dx-ext {
   display: inline-flex; align-items: center; gap: 3px;
   color: var(--dx-ink); font-weight: 550; text-decoration: none;

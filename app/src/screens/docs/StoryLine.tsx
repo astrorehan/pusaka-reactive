@@ -11,7 +11,7 @@ export function StoryLine() {
       <p className="docs-story__line">
         An owner who goes quiet leaves savings stranded on more than one chain. On{' '}
         <span className="docs-pill"><ChainGlyph chain="base" />Base</span> and{' '}
-        <span className="docs-pill"><ChainGlyph chain="unichain" />Unichain</span>,{' '}
+        <span className="docs-nobr"><span className="docs-pill"><ChainGlyph chain="unichain" />Unichain</span>,</span>{' '}
         <span className="docs-pill"><Logo />Pusaka</span> lets{' '}
         <span className="docs-pill"><ReactiveMark boltFill="var(--cm-reactive-bolt)" />Reactive</span> notice the silence and
         pay the same heirs in the same <span className="docs-pill docs-pill--icon"><Scale aria-hidden />faraid</span> or

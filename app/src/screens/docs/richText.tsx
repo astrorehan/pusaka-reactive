@@ -18,6 +18,16 @@ export function DocLink({ href, children, className }: { href: string; children:
   );
 }
 
+/**
+ * Code such as `PusakaPlan.triggerByInactivity()` may wrap after a dot, never inside a name. A shortened address
+ * such as `0x4200…0006` stays whole: a line could otherwise break after its ellipsis.
+ */
+function Code({ text }: { text: string }) {
+  if (text.includes('…')) return <code className="dx-whole">{text}</code>;
+  const parts = text.split('.');
+  return <code>{parts.map((part, index) => <Fragment key={index}>{index > 0 && <>.<wbr /></>}{part}</Fragment>)}</code>;
+}
+
 /** Renders one string of the docs' small Markdown subset (see inline.ts). */
 export function RichText({ text }: { text: string }) {
   return (
@@ -26,9 +36,9 @@ export function RichText({ text }: { text: string }) {
         switch (token.kind) {
           case 'text': return <Fragment key={index}>{token.text}</Fragment>;
           case 'strong': return <strong key={index}>{token.text}</strong>;
-          case 'code': return <code key={index}>{token.text}</code>;
+          case 'code': return <Code key={index} text={token.text} />;
           case 'link':
-            return <DocLink key={index} href={token.href}>{token.code ? <code>{token.text}</code> : token.text}</DocLink>;
+            return <DocLink key={index} href={token.href}>{token.code ? <Code text={token.text} /> : token.text}</DocLink>;
         }
       })}
     </>

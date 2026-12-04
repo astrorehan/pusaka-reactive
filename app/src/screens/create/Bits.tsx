@@ -1,5 +1,6 @@
 // Small pieces used across the create flow.
 import type { ReactNode } from 'react';
+import { Swap } from '../../components/Motion';
 import { CircleAlert, Info, Minus, Plus } from 'lucide-react';
 
 export function Notice({ tone = 'info', title, children, action }: { tone?: 'info' | 'danger'; title?: ReactNode; children?: ReactNode; action?: ReactNode }) {
@@ -28,7 +29,7 @@ export function Stepper({ label, one, value, min = 0, max, onValue, sub, id }: {
         <button type="button" onClick={() => onValue(value - 1)} disabled={value <= min} aria-label={`One ${one} fewer`}>
           <Minus aria-hidden />
         </button>
-        <output className="num" aria-live="polite" aria-label={`${label}: ${value}`}>{value}</output>
+        <output className="num" aria-live="polite" aria-label={`${label}: ${value}`}><Swap k={value}>{value}</Swap></output>
         <button type="button" onClick={() => onValue(value + 1)} disabled={value >= max} aria-label={`One more ${one}`}>
           <Plus aria-hidden />
         </button>

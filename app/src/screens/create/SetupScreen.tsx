@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom';
 import { isAddressEqual, type Address, type Hash } from 'viem';
 import { useConnection } from 'wagmi';
 import { Button } from '../../components/Button';
+import { AutoHeight, Swap } from '../../components/Motion';
 import { Sheet } from '../../components/Sheet';
 import { WalletButton } from '../../components/WalletButton';
 import { confirmPlan, newPlanSalt, recommendedFeeReserve, submitPlan, transactionError } from '../../lib/pusaka/adapter';
@@ -56,6 +57,7 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
   const [submissionOwner, setSubmissionOwner] = useState(saved?.owner);
   const homeTx = useTransaction(demo ? undefined : `pusaka-register:${registry}`);
   const [step, setStep] = useState<Step>(homeTx.hash || saved ? 3 : 1);
+  const [dir, setDir] = useState<1 | -1>(1);
   const feeReserve = useQuery({
     queryKey: ['pusaka-fee-reserve', registry],
     queryFn: recommendedFeeReserve,
@@ -114,6 +116,7 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
       setSalt(newPlanSalt());
       setSubmissionOwner(undefined);
     }
+    setDir(next > step ? 1 : -1);
     setStep(next);
     setAttempted(false);
     setTouched({});
@@ -197,7 +200,7 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
     : homeTx.hash ? 'Check confirmation' : demo ? 'Create demo plan' : 'Create and fund plan';
 
   return (
-    <div className="pw-page pw-setup">
+    <div className="pw-page pw-setup enter">
       <header className="pw-heading">
         <div><h1>Create a plan</h1><p>Choose who inherits and set the rules for payout.</p></div>
         {demo ? <span className="pw-setup-demo">Demo mode</span>
@@ -211,7 +214,7 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
               <li key={label}>
                 <button type="button" aria-current={step === position ? 'step' : undefined}
                   data-complete={step > position || undefined} disabled={step < position || locked} onClick={() => go(position)}>
-                  <span aria-hidden>{step > position ? <Check size={14} /> : position}</span>{label}
+                  <span aria-hidden>{step > position ? <Check size={14} className="pop" /> : position}</span>{label}
                 </button>
               </li>
             );
@@ -221,15 +224,20 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
       <form className="pw-setup-form" noValidate onSubmit={advance}>
         <div className="pw-setup-columns">
           <div className="pw-setup-fields" ref={fields}>
-            {step === 3 && error && !running && (
-              <div className="pw-setup-error" role="alert" tabIndex={-1} ref={errorNotice}><Notice tone="danger">{error}</Notice></div>
-            )}
-            {step === 1 && <StepHeirs draft={draft} update={update} resolved={resolved} vis={vis} demo={demo} />}
-            {step === 2 && <StepSettings draft={draft} update={update} vis={vis} demo={demo} />}
-            {step === 3 && <StepReview draft={draft} resolved={resolved} demo={demo} busy={running} rulesLocked={locked}
-              hash={homeTx.hash} feeReserve={demo ? null : feeReserve.data ?? null}
-              fundingError={attempted ? amountError : undefined}
-              onAmount={(funding) => update((before) => ({ ...before, funding }))} onEdit={go} />}
+            {/* Each step slides in from the side you moved toward; the column's height glides between steps. */}
+            <AutoHeight>
+              <div key={step} className="pw-setup-step slide-in" style={{ '--dir': dir } as CSSProperties}>
+                {step === 3 && error && !running && (
+                  <div className="pw-setup-error" role="alert" tabIndex={-1} ref={errorNotice}><Notice tone="danger">{error}</Notice></div>
+                )}
+                {step === 1 && <StepHeirs draft={draft} update={update} resolved={resolved} vis={vis} demo={demo} />}
+                {step === 2 && <StepSettings draft={draft} update={update} vis={vis} demo={demo} />}
+                {step === 3 && <StepReview draft={draft} resolved={resolved} demo={demo} busy={running} rulesLocked={locked}
+                  hash={homeTx.hash} feeReserve={demo ? null : feeReserve.data ?? null}
+                  fundingError={attempted ? amountError : undefined}
+                  onAmount={(funding) => update((before) => ({ ...before, funding }))} onEdit={go} />}
+              </div>
+            </AutoHeight>
           </div>
           <SetupSummary draft={draft} resolved={resolved} settings={settings} />
         </div>
@@ -237,11 +245,11 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
           <div className="pw-setup-back">
             {step === 1 ? <Link to="/my-plan" className="pw-link">Cancel</Link>
               : !locked && <Button variant="ghost" type="button" icon={<ArrowLeft />} onClick={() => go(step === 2 ? 1 : 2)}>Back</Button>}
-            <span className="num">Step {step} of {STEPS.length}</span>
+            <span className="num">Step <Swap k={step}>{step}</Swap> of {STEPS.length}</span>
           </div>
           {step === 3 && !demo && !owner && !homeTx.hash && !running
             ? <WalletButton planLink="/my-plan" direction="up" />
-            : <Button type="submit" loading={running} icon={<ArrowRight />}>{submitLabel}</Button>}
+            : <Button type="submit" loading={running} icon={<ArrowRight />}><Swap k={submitLabel}>{submitLabel}</Swap></Button>}
         </footer>
       </form>
       <Sheet open={blocker.state === 'blocked'} onClose={stay} size="sm"

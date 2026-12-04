@@ -548,3 +548,16 @@
     display: none;
   }
 }
+
+/* Picking another loop: the heading swaps, the three hops rise in left to right and their medallions pop. */
+.le-stage__header > * { animation: swap-in 340ms var(--ease-out) both; }
+.le-stage__pills { animation-delay: 80ms; }
+.le-node-slot { animation: rise-in 440ms var(--ease-out) both; }
+.le-node-slot:nth-child(2) { animation-delay: 150ms; }
+.le-node-slot:nth-child(3) { animation-delay: 300ms; }
+.le-medallion { animation: pop-in 460ms var(--ease-spring) both; animation-delay: inherit; }
+.le-tab, .le-ledger__row { transition: border-color 260ms var(--ease-out), background-color 260ms var(--ease-out), color 260ms var(--ease-out), box-shadow 260ms var(--ease-out), transform 140ms ease; }
+.le-tab:active { transform: scale(0.98); }
+@media (prefers-reduced-motion: reduce) {
+  .le-stage__header > *, .le-node-slot, .le-medallion { animation: none; }
+}

@@ -244,6 +244,12 @@
   font: inherit; font-weight: 600; font-size: 14px; color: var(--text-muted); background: transparent; cursor: pointer;
 }
 .sim-seg button[aria-pressed='true'] { color: var(--text); background: var(--surface); box-shadow: var(--shadow); }
+.sim-seg button { transition: color 200ms var(--ease-out); }
+.sim-seg[data-thumbed] button[aria-pressed='true'] { background: transparent; box-shadow: none; }
+.sim-seg .seg-thumb { border-radius: 8px; background: var(--surface); box-shadow: var(--shadow); }
+/* The countdown digit drops in each second; the vault and heir figures count instead of jumping. */
+.sim-tick { animation-duration: 260ms; }
+.sim-contacts button, .sim-contact-dot { transition: background-color 260ms var(--ease-out), border-color 260ms var(--ease-out), color 260ms var(--ease-out), opacity 260ms var(--ease-out); }
 
 .sim-contacts { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
 .sim-contacts button {

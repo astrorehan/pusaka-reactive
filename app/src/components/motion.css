@@ -1,0 +1,47 @@
+/* Shared motion: sliding selection pills, content swaps, gliding heights and stepped entrances. */
+
+/* Sliding pill. The group positions it; each group colours `.seg-thumb` and clears its selected child's own fill. */
+[data-thumbed] { position: relative; isolation: isolate; }
+[data-thumbed] > :not(.seg-thumb) { position: relative; z-index: 1; }
+.seg-thumb {
+  position: absolute; top: 0; left: 0; z-index: 0;
+  opacity: 0; pointer-events: none;
+}
+.seg-thumb[data-on] { opacity: 1; }
+.seg-thumb[data-ready] {
+  transition: transform 420ms var(--ease-drawer), width 420ms var(--ease-drawer), height 420ms var(--ease-drawer),
+    opacity 200ms var(--ease-out);
+}
+
+/* A label, status or value that just changed. Inline content needs a box to move. */
+.swap { animation: swap-in 320ms var(--ease-out) both; }
+:where(span.swap, strong.swap, small.swap) { display: inline-block; }
+@keyframes swap-in {
+  from { opacity: 0; transform: translateY(5px); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+/* Height that glides to fit its content. */
+.auto-height { min-width: 0; transition: height 460ms var(--ease-drawer); }
+.auto-height[data-moving] { overflow: hidden; }
+.auto-height__inner { display: flow-root; min-width: 0; }
+
+/* Stepped entrance: give children `--i` (0, 1, 2…) and they rise in one after another. */
+.rise { animation: rise-in 420ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 60ms); }
+@keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* A step that slides in from the side you moved toward. Set `--dir` to 1 (forward) or -1 (back). */
+.slide-in { animation: slide-in 440ms var(--ease-out) both; }
+@keyframes slide-in {
+  from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 28px)); }
+  to { opacity: 1; transform: none; }
+}
+
+/* A small mark that appears: a check, a count, a badge. */
+.pop { animation: pop-in 420ms var(--ease-spring) both; }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .seg-thumb[data-ready], .auto-height { transition: none; }
+  .swap, .rise, .slide-in, .pop { animation: none; }
+}

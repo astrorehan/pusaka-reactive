@@ -339,7 +339,7 @@ function LoopTimeline({ traces, demo, loading, incomplete, retry }: {
             </div>
           )}
 
-          <InteractiveFlowStage trace={activeTrace} demo={demo} />
+          <InteractiveFlowStage key={activeTrace.id} trace={activeTrace} demo={demo} />
 
           {/* Compact all-loops ledger for one-click verification of every transaction hash */}
           {chronological.length > 1 && (

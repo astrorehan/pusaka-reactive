@@ -184,7 +184,7 @@ function ExamplePlans({ canLeave }: { canLeave: boolean }) {
       </section>
       {example && (
         <ul className="fm-list" aria-label="Plans that name the sample wallet">
-          <PlanCard id={example.plan.id} wallet={sample.address} plan={example.plan} now={example.now} error={null} />
+          <PlanCard key={viewer} id={example.plan.id} wallet={sample.address} plan={example.plan} now={example.now} error={null} />
         </ul>
       )}
     </>

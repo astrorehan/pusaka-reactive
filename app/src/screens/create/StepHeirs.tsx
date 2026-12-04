@@ -1,5 +1,7 @@
+import type { CSSProperties } from 'react';
 import { Check, ClipboardPaste, Plus, Scale, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import { Button } from '../../components/Button';
+import { SegThumb } from '../../components/Motion';
 import type { SplitMode } from '../../lib/pusaka/types';
 import { FARAID_MAX_HEIRS, type Family } from './faraid';
 import { Field } from './Field';
@@ -97,7 +99,7 @@ export function StepHeirs({ draft, update, resolved, vis }: Props) {
             <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}>
               <span className="pw-split-top">
                 <span className="pw-symbol"><Icon size={18} aria-hidden /></span>
-                {mode === id && <Check size={16} aria-hidden />}
+                {mode === id && <Check size={16} className="pop" aria-hidden />}
               </span>
               <strong>{SPLIT_LABELS[id]}</strong>
               <span className="pw-fine">{about}</span>
@@ -107,7 +109,7 @@ export function StepHeirs({ draft, update, resolved, vis }: Props) {
       </section>
 
       {mode === 'faraid' && (
-        <section className="pw-card" aria-labelledby="family-title">
+        <section className="pw-card rise" aria-labelledby="family-title">
           <header className="pw-card-heading">
             <div>
               <h2 id="family-title">Family members</h2>
@@ -118,6 +120,7 @@ export function StepHeirs({ draft, update, resolved, vis }: Props) {
             <div className="cr-row">
               <span className="cr-row__text"><span className="cr-row__label" id="fam-spouse">Husband or wife</span></span>
               <div className="cr-seg" role="radiogroup" aria-labelledby="fam-spouse">
+                <SegThumb />
                 {(['none', 'husband', 'wife'] as const).map((s) => (
                   <button key={s} type="button" role="radio" aria-checked={fam.spouse === s} onClick={() => setFamily({ spouse: s })}>
                     {s === 'none' ? 'None' : s === 'husband' ? 'Husband' : 'Wife'}
@@ -125,7 +128,7 @@ export function StepHeirs({ draft, update, resolved, vis }: Props) {
                 ))}
               </div>
             </div>
-            {fam.spouse === 'wife' && <Stepper id="fam-wives" label="Wives" one="wife" value={fam.wives} min={1} max={4} onValue={(n) => setFamily({ wives: n })} />}
+            {fam.spouse === 'wife' && <div className="rise"><Stepper id="fam-wives" label="Wives" one="wife" value={fam.wives} min={1} max={4} onValue={(n) => setFamily({ wives: n })} /></div>}
             <Toggle label="Father" checked={fam.father} onChange={(v) => setFamily({ father: v })} />
             <Toggle label="Mother" checked={fam.mother} onChange={(v) => setFamily({ mother: v })} />
             <Stepper id="fam-sons" label="Sons" one="son" value={fam.sons} max={FARAID_MAX_HEIRS} onValue={(n) => setFamily({ sons: n })} />
@@ -157,19 +160,19 @@ export function StepHeirs({ draft, update, resolved, vis }: Props) {
       )}
 
       {resolved.heirs.length > 0 && (
-        <section className="pw-card" aria-labelledby="heir-details-title">
+        <section className="pw-card rise" aria-labelledby="heir-details-title">
           <header className="pw-card-heading">
             <div><h2 id="heir-details-title">Heir details</h2><p>Enter the receiving address for each heir. Names are optional.</p></div>
             {mode !== 'faraid' && <Button type="button" variant="secondary" onClick={() => update(fillExample)}>Fill with example addresses</Button>}
           </header>
           <div className="pw-heir-fields">
-            {resolved.heirs.map((heir) => {
+            {resolved.heirs.map((heir, index) => {
               const addressKey = `${heir.id}.address`;
               const shareKey = `${heir.id}.percent`;
               const percent = draft.heirs.find(({ id }) => id === heir.id)?.percent;
               const removable = mode !== 'faraid' && draft.heirs.length > 1;
               return (
-                <fieldset key={heir.id}>
+                <fieldset key={heir.id} className="rise" style={{ '--i': Math.min(index, 6) } as CSSProperties}>
                   <legend>{heir.label}</legend>
                   {heir.reason && <p className="pw-fine pw-heir-reason">{heir.reason}</p>}
                   <div className={`pw-heir-input${mode === 'custom' ? ' pw-heir-input--custom' : ''}${removable ? ' pw-heir-input--removable' : ''}`}>
@@ -222,7 +225,7 @@ function BequestFields({ draft, update, vis }: Pick<Props, 'draft' | 'update' | 
         onChange={(enabled) => update((before) => ({ ...before, bequest: enabled ? { address: '', percent: '' } : undefined }))} />
       {draft.bequest && (
         <>
-          <div className="pw-bequest-fields">
+          <div className="pw-bequest-fields rise">
             <Field fkey="bequest.address" label="Bequest recipient EVM address" value={draft.bequest.address} mono placeholder="0x…"
               onValue={(address) => change({ address })} onBlur={() => vis.blur('bequest.address')} error={vis.show('bequest.address')}
               autoCapitalize="off" autoComplete="off" spellCheck={false} />

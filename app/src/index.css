@@ -2,6 +2,7 @@
 @import '@fontsource-variable/geist-mono';
 @import '@fontsource-variable/fraunces';
 @import './styles/tokens.css';
+@import './components/motion.css';
 
 *, *::before, *::after { box-sizing: border-box; }
 

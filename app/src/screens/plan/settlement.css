@@ -290,3 +290,7 @@
     display: none;
   }
 }
+
+/* Pointing at a vault or recipient dims the other routes; let them fade rather than blink. */
+.pn-bp__svg :is(path, line, g, circle) { transition: opacity 260ms var(--ease-out), stroke 200ms ease; }
+@media (prefers-reduced-motion: reduce) { .pn-bp__svg :is(path, line, g, circle) { transition: none; } }

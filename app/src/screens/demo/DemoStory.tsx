@@ -7,6 +7,7 @@ import { demoDefault, networks, transactionUrl } from '../../lib/pusaka/chains';
 import { planPath } from '../../lib/pusaka/paths';
 import { recordedLoops, recordedPlan } from '../../lib/pusaka/recordedDemo';
 import type { Network } from '../../lib/pusaka/types';
+import { SegThumb, Swap, Tween } from '../../components/Motion';
 import { LoopSequence } from '../plan/LoopTimeline';
 import { act, canAct, createSim, deadline, REVIEW, reviewEnd, simHeirs, WAIT, step, type Action, type Anchor, type Flight, type Sim } from './simulator';
 import '../plan/plan.css';
@@ -65,6 +66,9 @@ function eth(value: number) {
   return value === 0 ? '0' : value.toFixed(3);
 }
 
+const ethLabel = (value: number) => `${eth(value)} ETH`;
+const usdcLabel = (value: number) => `${value.toFixed(value % 1 ? 1 : 0)} USDC`;
+
 export function DemoStory() {
   const { sim, speed, setSpeed, paused, setPaused, perform, restart } = useSimulation();
   const [stage, setStage] = useState<HTMLElement | null>(null);
@@ -93,11 +97,11 @@ export function DemoStory() {
       <div className="sim-layout">
         <section className="sim-stage" ref={setStage} aria-label="Simulated plan across three chains">
           <div className="sim-caption">
-            <span className="sim-status" data-status={sim.status}>{STATUS[sim.status]}</span>
-            <p role="status" aria-live="polite">{sim.caption}</p>
+            <span className="sim-status swap" key={sim.status} data-status={sim.status}>{STATUS[sim.status]}</span>
+            <p role="status" aria-live="polite"><Swap k={sim.caption}>{sim.caption}</Swap></p>
             {sim.status === 'paid'
-              ? <Button type="button" variant="secondary" icon={<RotateCcw />} onClick={restart}>Run again</Button>
-              : <span className="sim-clock num" aria-label={`Simulated time ${clock(sim.now)}`}>{clock(sim.now)}{paused && ' · paused'}</span>}
+              ? <Swap k="again"><Button type="button" variant="secondary" icon={<RotateCcw />} onClick={restart}>Run again</Button></Swap>
+              : <span className="sim-clock num" aria-label={`Simulated time ${clock(sim.now)}`}>{clock(sim.now)}{paused && <Swap k="paused"> · paused</Swap>}</span>}
           </div>
 
           <div className="sim-net">
@@ -111,14 +115,14 @@ export function DemoStory() {
               <p className="sim-watch">Watches transfers on Base and Unichain, and plan events.</p>
             </ChainNode>
             <ChainNode chain="unichain" anchorRef={anchor('unichain')} title="Unichain vault">
-              <div className="sim-sat" data-state={sim.satellite}>
+              <div className="sim-sat swap" key={sim.satellite} data-state={sim.satellite}>
                 {sim.satellite === 'pending' ? <><LoaderCircle size={15} className="sim-spin" aria-hidden /> Being built by Reactive</>
                   : sim.satellite === 'open' ? <><Check size={15} aria-hidden /> Created by Reactive</> : <><Check size={15} aria-hidden /> Paid out</>}
               </div>
               <Vault refFn={anchor('vault:unichain')} label="Vault" amount={sim.vault.unichain} paid={sim.satellite === 'paid'} dim={sim.satellite === 'pending'} />
-              <p className="sim-pledge">{sim.pledgedUsdc
+              <Swap as="p" k={sim.pledgedUsdc > 0} className="sim-pledge">{sim.pledgedUsdc
                 ? <><span className="num">{sim.pledgedUsdc} USDC</span> pledged · still in your wallet</>
-                : <>Pledged USDC collected and shared</>}</p>
+                : <>Pledged USDC collected and shared</>}</Swap>
             </ChainNode>
           </div>
 
@@ -130,9 +134,9 @@ export function DemoStory() {
                 <li key={heir.name} ref={anchor(`heir:${index}`)} className={fresh ? 'is-landing' : undefined} style={{ '--heir': heirColor(index) } as CSSProperties}>
                   <div className="sim-heir-head"><span className="sim-petal" aria-hidden /><strong>{heir.name}</strong><span className="num">{heir.share}%</span></div>
                   <dl>
-                    <div><dt><ChainGlyph chain="base" size={13} /> Base</dt><dd className="num" data-zero={got.base === 0}>{eth(got.base)} ETH</dd></div>
-                    <div><dt><ChainGlyph chain="unichain" size={13} /> Unichain</dt><dd className="num" data-zero={got.unichain === 0}>{eth(got.unichain)} ETH</dd></div>
-                    <div><dt>USDC</dt><dd className="num" data-zero={got.usdc === 0}>{got.usdc.toFixed(got.usdc % 1 ? 1 : 0)} USDC</dd></div>
+                    <div><dt><ChainGlyph chain="base" size={13} /> Base</dt><dd className="num" data-zero={got.base === 0}><Tween value={got.base} format={ethLabel} /></dd></div>
+                    <div><dt><ChainGlyph chain="unichain" size={13} /> Unichain</dt><dd className="num" data-zero={got.unichain === 0}><Tween value={got.unichain} format={ethLabel} /></dd></div>
+                    <div><dt>USDC</dt><dd className="num" data-zero={got.usdc === 0}><Tween value={got.usdc} format={usdcLabel} /></dd></div>
                   </dl>
                 </li>
               );
@@ -147,6 +151,7 @@ export function DemoStory() {
         <aside className="sim-panel" aria-label="Controls">
           <div className="sim-card sim-playback">
             <div className="sim-seg" role="group" aria-label="Speed">
+              <SegThumb />
               {SPEEDS.map((value) => (
                 <button key={value} type="button" aria-pressed={speed === value} onClick={() => setSpeed(value)}>{value}×</button>
               ))}
@@ -157,12 +162,12 @@ export function DemoStory() {
 
           <div className="sim-card">
             <h2>You, the owner</h2>
-            <p className="sim-hint">
+            <Swap as="p" k={sim.status} className="sim-hint">
               {sim.status === 'active' ? 'Any ordinary transfer counts as proof of life. Reactive carries it to Base.'
                 : reviewing ? 'A claim is open. Show any sign of life before the review ends to stop it.'
                   : sim.status === 'paying' ? 'The review has ended. Nothing can stop the payout now.'
                     : 'Your plan has paid out. Restart to try another path.'}
-            </p>
+            </Swap>
             <div className="sim-actions">
               <Button type="button" icon={<Send />} disabled={!can({ kind: 'transfer', chain: 'unichain' })} onClick={() => perform({ kind: 'transfer', chain: 'unichain' })}>
                 Send USDC on Unichain
@@ -172,7 +177,7 @@ export function DemoStory() {
               </Button>
               <Button type="button" variant={reviewing ? 'primary' : 'secondary'} className={reviewing ? 'sim-veto' : undefined} icon={reviewing ? <ShieldCheck /> : <Hand />}
                 disabled={!can({ kind: 'checkIn' })} onClick={() => perform({ kind: 'checkIn' })}>
-                {reviewing ? 'Stop claim' : 'Check in on Base'}
+                <Swap k={reviewing}>{reviewing ? 'Stop claim' : 'Check in on Base'}</Swap>
               </Button>
             </div>
           </div>
@@ -184,14 +189,14 @@ export function DemoStory() {
               {sim.contacts.map((confirmed, index) => (
                 <li key={index}>
                   <button type="button" aria-pressed={confirmed} disabled={!can({ kind: 'confirm', contact: index })} onClick={() => perform({ kind: 'confirm', contact: index })}>
-                    <span className="sim-contact-dot" aria-hidden>{confirmed ? <Check size={14} /> : <UserCheck size={14} />}</span>
+                    <span className="sim-contact-dot" aria-hidden>{confirmed ? <Check size={14} className="pop" /> : <UserCheck size={14} />}</span>
                     <span>Contact {index + 1}</span>
-                    <small>{confirmed ? 'Confirmed' : 'Confirm'}</small>
+                    <Swap as="small" k={confirmed}>{confirmed ? 'Confirmed' : 'Confirm'}</Swap>
                   </button>
                 </li>
               ))}
             </ul>
-            <p className="sim-quorum num">{contactsConfirmed} of 2</p>
+            <p className="sim-quorum num"><Swap k={contactsConfirmed}>{contactsConfirmed}</Swap> of 2</p>
           </div>
         </aside>
 
@@ -251,7 +256,7 @@ function Vault({ label, amount, paid, dim, refFn }: { label: string; amount: num
   return (
     <div className="sim-vault" ref={refFn} data-paid={paid} data-dim={dim}>
       <span>{label}</span>
-      <strong className="num">{paid ? 'Paid out' : `${eth(amount)} ETH`}</strong>
+      {paid ? <Swap as="strong" k="paid">Paid out</Swap> : <strong className="num"><Tween value={amount} format={ethLabel} /></strong>}
     </div>
   );
 }
@@ -273,9 +278,9 @@ function PlanRing({ sim }: { sim: Sim }) {
         <circle className="sim-ring-track" cx="60" cy="60" r={R} />
         <circle className="sim-ring-arc" cx="60" cy="60" r={R} strokeDasharray={`${C} ${C}`} strokeDashoffset={C * (1 - fraction)} transform="rotate(-90 60 60)" />
       </svg>
-      <div className="sim-ring-centre" aria-hidden>
-        {done ? <><span className="sim-ring-check"><Check size={20} /></span><span>{sim.status === 'paid' ? 'Paid' : 'Paying'}</span></>
-          : left > 0 ? <><strong className="num">{Math.ceil(left)}<small>s</small></strong><span>{reviewing ? 'review left' : 'until claim'}</span></>
+      <div className="sim-ring-centre swap" key={done ? 'done' : left > 0 ? (reviewing ? 'review' : 'wait') : 'due'} aria-hidden>
+        {done ? <><span className="sim-ring-check pop"><Check size={20} /></span><Swap k={sim.status}>{sim.status === 'paid' ? 'Paid' : 'Paying'}</Swap></>
+          : left > 0 ? <><strong className="num"><Swap k={Math.ceil(left)} className="sim-tick">{Math.ceil(left)}</Swap><small>s</small></strong><span>{reviewing ? 'review left' : 'until claim'}</span></>
             : <><strong className="sim-ring-due">Due</strong><span>awaiting tick</span></>}
       </div>
     </div>
@@ -291,8 +296,12 @@ function CronRadar({ sim }: { sim: Sim }) {
         <span key={sim.cron.count} className="sim-radar-pulse" />
         <span className="sim-radar-core" />
       </div>
-      <p className="num">{sim.status === 'paid' ? 'Cron idle' : `Tick #${sim.cron.count}`}</p>
-      <p className="sim-cron-note">{sim.status === 'paid' ? 'Nothing left to watch' : recent && sim.cron.lastNote ? sim.cron.lastNote : `Next tick in ${next.toFixed(0)} s`}</p>
+      <p className="num"><Swap k={sim.status === 'paid' ? 'idle' : sim.cron.count}>{sim.status === 'paid' ? 'Cron idle' : `Tick #${sim.cron.count}`}</Swap></p>
+      <p className="sim-cron-note">
+        <Swap k={sim.status === 'paid' ? 'idle' : recent && sim.cron.lastNote ? `note-${sim.cron.count}` : 'next'}>
+          {sim.status === 'paid' ? 'Nothing left to watch' : recent && sim.cron.lastNote ? sim.cron.lastNote : `Next tick in ${next.toFixed(0)} s`}
+        </Swap>
+      </p>
     </div>
   );
 }

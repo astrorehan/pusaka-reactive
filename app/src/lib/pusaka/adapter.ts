@@ -484,13 +484,18 @@ export async function waitForTransaction(network: VaultNetwork, hash: Hash, onRe
   return receipt;
 }
 
-export async function confirmPlan(hash: Hash, onReplacement?: (hash: Hash) => void) {
+/**
+ * `owner` is the wallet that signed. A smart account (EIP-7702) can have a relayer send the transaction, so the
+ * receipt's sender is not always the owner.
+ */
+export async function confirmPlan(hash: Hash, owner: Address | undefined, onReplacement?: (hash: Hash) => void) {
   const registryAddress = requiredRegistry();
   const receipt = await waitForTransaction('base', hash, onReplacement);
   const [registration] = parseEventLogs({
     abi: registryAbi, eventName: 'PlanRegistered', logs: receipt.logs.filter((log) => isAddressEqual(log.address, registryAddress)),
   });
-  if (!registration || !isAddressEqual(registration.args.owner, receipt.from)) {
+  const signer = owner ?? receipt.from;
+  if (!registration || !isAddressEqual(registration.args.owner, signer)) {
     throw new Error('The transaction was mined. The registry event could not be decoded. Check the transaction before trying again.');
   }
   const address = await clients.base.readContract({

@@ -160,7 +160,10 @@ function SetupWizard({ demo, initialSplit }: { demo: boolean; initialSplit: stri
         setSubmissionOwner(owner);
         saveDraft({ draft, salt, owner });
       }
-      const result = await homeTx.run(() => submitPlan(input!, owner!, salt), confirmPlan);
+      const result = await homeTx.run(
+        () => submitPlan(input!, owner!, salt),
+        (hash, replace) => confirmPlan(hash, submissionOwner ?? owner, replace),
+      );
       if (result) {
         saveDraft(null);
         void queryClient.invalidateQueries({ queryKey: LATEST_PLAN_KEY });

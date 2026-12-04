@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useEffect, useLayoutEffect } from 'react';
+import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { ButtonLink } from '../../components/Button';
 import { REPO_URL } from '../../lib/links';
@@ -13,32 +13,49 @@ import { Reader } from './Reader';
 import { StoryLine } from './StoryLine';
 import './docs.css';
 
+/** True when this page was loaded by a reload or by Back or Forward from another site. */
+function restoredDocument() {
+  const entry = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+  return entry?.type === 'reload' || entry?.type === 'back_forward';
+}
+
 /**
- * The router's ScrollRestoration scrolls to the hash as the page renders. Fonts can still move the target a little
- * after that, so keep it in place for a moment, unless the router restored an older scroll position instead or the
- * reader has started scrolling.
+ * The router's ScrollRestoration scrolls to the hash as the page renders. Web fonts arrive after that and can move the
+ * target by tens of pixels, so keep it in place for a few seconds, unless the router restored an older scroll position
+ * instead or the reader has started scrolling.
  */
 function useHashSettle() {
   const { hash, key } = useLocation();
-  useEffect(() => {
+  const navigationType = useNavigationType();
+  useLayoutEffect(() => {
     const id = idFromHash(hash);
-    const target = id ? document.getElementById(id) : null;
-    if (!target) return;
-    const offset = () => target.getBoundingClientRect().top - (parseFloat(getComputedStyle(target).scrollMarginTop) || 0);
-    if (Math.abs(offset()) > 4) return;
+    // After a reload the router puts back the reader's own position, a moment after its first scroll to the hash.
+    if (!id || (navigationType === 'POP' && restoredDocument())) return;
     let live = true;
-    const settle = () => { if (live && Math.abs(offset()) > 2) target.scrollIntoView(); };
+    let target: HTMLElement | null = null;
+    const offset = (el: HTMLElement) => el.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).scrollMarginTop) || 0);
+    const settle = () => { if (live && target && Math.abs(offset(target)) > 2) target.scrollIntoView(); };
     const stop = () => { live = false; };
-    document.fonts?.ready.then(() => requestAnimationFrame(settle));
-    const timers = [250, 800].map((ms) => window.setTimeout(settle, ms));
+    const timers: number[] = [];
     const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
-    events.forEach((name) => window.addEventListener(name, stop, { passive: true }));
+    // A microtask runs once this commit is done: after the router's scroll, before a font can move anything.
+    queueMicrotask(() => {
+      if (!live) return;
+      target = document.getElementById(id);
+      // Only hold a target the router scrolled to. Back and Forward inside the app restore an older position instead.
+      if (!target || Math.abs(offset(target)) > 4) return;
+      document.fonts?.ready.then(() => requestAnimationFrame(settle));
+      document.fonts?.addEventListener('loadingdone', settle);
+      timers.push(...[250, 800, 1600].map((ms) => window.setTimeout(settle, ms)), window.setTimeout(stop, 4000));
+      events.forEach((name) => window.addEventListener(name, stop, { passive: true }));
+    });
     return () => {
       stop();
       timers.forEach((timer) => window.clearTimeout(timer));
+      document.fonts?.removeEventListener('loadingdone', settle);
       events.forEach((name) => window.removeEventListener(name, stop));
     };
-  }, [hash, key]);
+  }, [hash, key, navigationType]);
 }
 
 /** The way out of the docs: make a plan, watch the demo, or read the code. */

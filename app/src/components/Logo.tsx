@@ -1,5 +1,7 @@
 // The Pusaka flower, inlined so it follows the in-app theme. Petals use --text, the seed --gold.
 // `bloom`: 'once' plays the bloom (DESIGN.md "The bloom"), 'loop' repeats it for waiting states.
+// Coloured petals glow in their own colours. The flower never sits in a tile or a circle.
+import { useId } from 'react';
 import './logo.css';
 
 const PETALS = [
@@ -20,6 +22,8 @@ interface LogoProps {
 }
 
 export function Logo({ size = 28, bloom = 'none', petalColors, title }: LogoProps) {
+  const glow = `logo-glow-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const coloured = !!petalColors?.length;
   return (
     <svg
       className={`logo logo--${bloom}`}
@@ -30,19 +34,34 @@ export function Logo({ size = 28, bloom = 'none', petalColors, title }: LogoProp
       aria-label={title}
       aria-hidden={title ? undefined : true}
     >
-      {PETALS.map((d, i) => {
-        const [dx, dy] = DIRS[i].split(',');
-        return (
-          <path
-            key={i}
-            className="logo__petal"
-            d={d}
-            fill={petalColors?.[i % petalColors.length] ?? 'var(--text)'}
-            style={{ ['--i' as string]: i, ['--dx' as string]: dx, ['--dy' as string]: dy }}
-          />
-        );
-      })}
-      <circle className="logo__seed" cx="16" cy="16" r="1.2" fill="var(--gold)" />
+      {coloured && (
+        <defs>
+          {/* A soft blurred copy of the petals under the crisp ones: a halo in each petal's own colour. */}
+          <filter id={glow} x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="1.5" result="blur" />
+            <feComponentTransfer in="blur" result="halo"><feFuncA type="linear" slope="0.85" /></feComponentTransfer>
+            <feMerge>
+              <feMergeNode in="halo" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+      )}
+      <g filter={coloured ? `url(#${glow})` : undefined}>
+        {PETALS.map((d, i) => {
+          const [dx, dy] = DIRS[i].split(',');
+          return (
+            <path
+              key={i}
+              className="logo__petal"
+              d={d}
+              fill={petalColors?.[i % petalColors.length] ?? 'var(--text)'}
+              style={{ ['--i' as string]: i, ['--dx' as string]: dx, ['--dy' as string]: dy }}
+            />
+          );
+        })}
+        <circle className="logo__seed" cx="16" cy="16" r="1.2" fill="var(--gold)" />
+      </g>
     </svg>
   );
 }

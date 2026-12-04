@@ -72,6 +72,15 @@ function relBox(el: HTMLElement, root: DOMRect): Box {
   };
 }
 
+/** The plan's flower has no disc behind it, so beams meet it at its edge instead of running into its seed. */
+const FLOWER_GAP = 22;
+
+/** A point `by` pixels from (x, y) toward (tx, ty). */
+function toward(x: number, y: number, tx: number, ty: number, by: number) {
+  const len = Math.hypot(tx - x, ty - y) || 1;
+  return [x + ((tx - x) / len) * by, y + ((ty - y) / len) * by] as const;
+}
+
 function measureFlow(
   rootEl: HTMLElement,
   planEl: HTMLElement,
@@ -89,11 +98,10 @@ function measureFlow(
 
   if (!narrow) {
     // Desktop: horizontal 1 -> Hub -> 3 beam diagram
-    const fx1 = plan.cx;
-    const fy1 = plan.cy;
+    const fmx = (plan.cx + hub.cx) / 2;
+    const [fx1, fy1] = toward(plan.cx, plan.cy, fmx, plan.cy, FLOWER_GAP);
     const fx2 = hub.cx;
     const fy2 = hub.cy;
-    const fmx = (fx1 + fx2) / 2;
     const feed: BeamSegment = {
       d: `M ${fx1.toFixed(1)} ${fy1.toFixed(1)} Q ${fmx.toFixed(1)} ${fy1.toFixed(1)} ${fx2.toFixed(1)} ${fy2.toFixed(1)}`,
       x1: fx1,
@@ -123,11 +131,11 @@ function measureFlow(
     // Check-in return arc: smooth shallow curve arching over the top from Hub back to Plan
     const rx1 = hub.cx;
     const ry1 = hub.cy;
-    const rx2 = plan.cx;
-    const ry2 = plan.cy;
-    const archY = Math.min(ry1, ry2) - 82;
+    const archX = (rx1 + plan.cx) / 2;
+    const archY = Math.min(ry1, plan.cy) - 82;
+    const [rx2, ry2] = toward(plan.cx, plan.cy, archX, archY, FLOWER_GAP);
     const ret: BeamSegment = {
-      d: `M ${rx1.toFixed(1)} ${ry1.toFixed(1)} Q ${((rx1 + rx2) / 2).toFixed(1)} ${archY.toFixed(1)} ${rx2.toFixed(1)} ${ry2.toFixed(1)}`,
+      d: `M ${rx1.toFixed(1)} ${ry1.toFixed(1)} Q ${archX.toFixed(1)} ${archY.toFixed(1)} ${rx2.toFixed(1)} ${ry2.toFixed(1)}`,
       x1: rx1,
       y1: ry1,
       x2: rx2,
@@ -138,10 +146,11 @@ function measureFlow(
   }
 
   // Mobile (< 768px): clean symmetrical top -> center -> 3-column bottom fan
+  const [sx, sy] = toward(plan.cx, plan.cy, hub.cx, hub.cy, FLOWER_GAP);
   const feed: BeamSegment = {
-    d: `M ${plan.cx.toFixed(1)} ${plan.cy.toFixed(1)} L ${hub.cx.toFixed(1)} ${hub.cy.toFixed(1)}`,
-    x1: plan.cx,
-    y1: plan.cy,
+    d: `M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${hub.cx.toFixed(1)} ${hub.cy.toFixed(1)}`,
+    x1: sx,
+    y1: sy,
     x2: hub.cx,
     y2: hub.cy,
   };
@@ -163,12 +172,14 @@ function measureFlow(
 
   // Check-in return loop curving gracefully around the right side back up to the Plan tile
   const archX = Math.max(plan.cx, hub.cx) + 74;
+  const archY = (hub.cy + plan.cy) / 2;
+  const [ex, ey] = toward(plan.cx, plan.cy, archX, archY, FLOWER_GAP);
   const ret: BeamSegment = {
-    d: `M ${hub.cx.toFixed(1)} ${hub.cy.toFixed(1)} Q ${archX.toFixed(1)} ${((hub.cy + plan.cy) / 2).toFixed(1)} ${plan.cx.toFixed(1)} ${plan.cy.toFixed(1)}`,
+    d: `M ${hub.cx.toFixed(1)} ${hub.cy.toFixed(1)} Q ${archX.toFixed(1)} ${archY.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`,
     x1: hub.cx,
     y1: hub.cy,
-    x2: plan.cx,
-    y2: plan.cy,
+    x2: ex,
+    y2: ey,
   };
 
   return { w: root.width, h: root.height, feed, out, ret };

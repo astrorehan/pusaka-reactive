@@ -78,7 +78,7 @@ function SuccessDetail({ id, registration, view }: { id: string; registration: P
   return (
     <div className="pw-page pw-success enter">
       <header className="pw-heading pw-success-heading">
-        <div className="pw-success-mark"><Logo size={64} bloom="once" petalColors={(plan?.heirs ?? []).slice(0, 4).map((_, index) => heirColor(index))} /></div>
+        <div className="pw-success-mark"><Logo size={72} bloom="once" petalColors={(plan?.heirs ?? []).slice(0, 4).map((_, index) => heirColor(index))} /></div>
         <div>
           <h1 ref={title} tabIndex={-1}>{demo ? 'Your demo plan is ready' : 'Your plan is registered'}</h1>
           <p>

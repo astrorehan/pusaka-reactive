@@ -95,7 +95,7 @@ function HeirDetail({ plan, recipient, index, bequest, now, refresh }: {
       <Link to={planPath(plan.id)} className="pn-back"><ArrowLeft size={16} aria-hidden /> View full plan</Link>
       <section className="pn-card pn-heir-summary" aria-labelledby="heir-title">
         <div className="pn-card-head">
-          <span className="pn-heir-hero-icon"><Logo size={38} petalColors={bequest !== undefined ? ['var(--gold)'] : [heirColor(index)]} bloom="once" /></span>
+          <span className="pn-heir-hero-icon"><Logo size={44} petalColors={bequest !== undefined ? ['var(--gold)'] : [heirColor(index)]} bloom="once" /></span>
           <span className="pn-status" data-status={plan.status}>{statusLabel(plan)}</span>
         </div>
         <div className="pn-heir-summary__main">

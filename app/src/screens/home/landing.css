@@ -256,12 +256,16 @@
 /* Pusaka's reminder */
 .pb { display: grid; gap: 8px; }
 .pb__from { display: flex; align-items: center; gap: 8px; padding-left: 4px; }
+/* Pusaka's flower beside its name, no disc: cream petals, a gold seed, a close shadow to read on the water and the
+   far shadow the bubble casts below it. */
 .pb__avatar {
-  --text: #131b33;
-  --gold: #93633a;
-  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 14px 34px 10px rgba(0, 0, 0, 0.3);
+  --text: #fff8ec;
+  --gold: #e3ca8e;
+  display: grid; place-items: center; width: 28px; height: 28px;
+}
+.pb__avatar .logo {
+  width: 22px; height: 22px;
+  filter: drop-shadow(0 1px 1.5px rgba(10, 14, 30, 0.6)) drop-shadow(14px 34px 6px rgba(0, 0, 0, 0.26));
 }
 .pb__name { padding: 2px 8px; border-radius: var(--radius-full); background: rgba(26, 33, 44, 0.85); color: var(--night-text); font-size: 14px; font-weight: 600; }
 .pb__text { padding: 12px 16px; border-radius: 4px 18px 18px 18px; font-size: 14px; line-height: 1.42; }

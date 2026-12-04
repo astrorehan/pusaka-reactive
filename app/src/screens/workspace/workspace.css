@@ -1,91 +1,155 @@
+/* Every workspace page shares one column: the demo's width, the same left edge on every page. Narrow content
+   (a form, a receipt) keeps its own max-width inside the column and starts on that edge, never centred. */
 .pw-page {
   display: flex;
   flex-direction: column;
   gap: 22px;
-  width: min(100%, 1280px);
+  width: min(100%, var(--pw-page));
   margin-inline: auto;
   padding: 28px var(--pw-gutter) 48px;
 }
-.pw-app :is(h1, h2) { font-family: var(--font-body); }
+.pw-app :is(h1, h2, h3) { font-family: var(--font-body); }
+/* Page titles: the docs' display sans, tight and a little lighter. */
+.pw-app :is(.pw-heading h1, .pn-title h1, .pn-lookup h1, .pn-heir-summary h1, .ds-intro h1) {
+  font-size: clamp(32px, 22px + 1.6vw, 46px);
+  font-weight: 560;
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
 .pw-heading { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; }
-.pw-heading h1 { font-size: clamp(32px, 3.1vw, 44px); font-weight: 650; letter-spacing: -0.05em; line-height: 1.12; }
-.pw-heading p { margin-top: 8px; color: var(--text-muted); }
+.pw-heading p { max-width: 68ch; margin-top: 10px; color: var(--text-muted); font-size: 16.5px; line-height: 1.55; text-wrap: pretty; }
 .pw-card {
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 16px;
-  padding: clamp(16px, 2vw, 24px);
-  border: 1px solid var(--border);
+  padding: clamp(18px, 2.4vw, 28px);
   border-radius: var(--pw-radius);
-  background: var(--surface);
+  background: var(--pw-frame);
+  box-shadow: var(--pw-shadow);
 }
 .pw-card-heading { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px 14px; }
 .pw-card-heading > div { min-width: 0; flex: 1 1 185px; }
-.pw-card h2 { font-size: 21px; line-height: 1.25; letter-spacing: -0.03em; font-weight: 650; }
-.pw-card-heading p { color: var(--text-muted); margin-top: 5px; }
+:where(.pw-app) :is(.pw-card, .pn-card) h2 { font-size: 21px; line-height: 1.2; letter-spacing: -0.03em; font-weight: 600; }
+.pw-card-heading p { color: var(--text-muted); margin-top: 6px; }
 .pw-symbol {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: var(--surface-2);
-  color: var(--text-muted);
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--pw-brand);
+  color: var(--pw-ink);
 }
 .pw-symbol svg { stroke-width: 1.65; }
 .pw-symbol--accent { background: var(--accent-soft); color: var(--accent-text); }
 .pw-fine { color: var(--text-muted); font-size: 14px; }
+/* Text links: the docs' quick link, gold with an arrow that steps forward. */
 .pw-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 36px;
-  color: var(--accent-text);
+  color: var(--pw-ink);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 550;
   text-decoration: none;
 }
+.pw-link svg { transition: transform 200ms var(--ease-out); }
 .pw-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pw-link:hover svg { transform: translateX(3px); }
 .pw-details { display: grid; margin: 0; }
-.pw-details > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; padding: 9px 0; }
+.pw-details > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 16px; padding: 10px 0; }
 .pw-details > div + div { border-top: 1px solid var(--border); }
 .pw-details dt { min-width: 0; color: var(--text-muted); font-size: 14px; }
-.pw-details dd { min-width: 0; max-width: 62%; margin: 0; text-align: right; font-size: 15px; font-weight: 580; overflow-wrap: anywhere; }
-.pw-page .btn { border-radius: 11px; }
-.pw-empty { align-items: center; gap: 12px; padding-block: 36px; text-align: center; }
+.pw-details dd { min-width: 0; max-width: 62%; margin: 0; text-align: right; font-size: 15px; font-weight: 560; overflow-wrap: anywhere; }
+.pw-empty { align-items: center; gap: 12px; padding-block: 40px; text-align: center; }
 .pw-empty p { max-width: 46ch; color: var(--text-muted); text-wrap: pretty; }
 .pw-demo-plans ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .pw-demo-plan {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 58px;
-  padding: 10px 12px 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  min-height: 60px;
+  padding: 10px 14px 10px 16px;
+  border-radius: var(--pw-radius-inner);
+  background: var(--pw-well);
   color: var(--text);
   text-decoration: none;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  transition: background-color 160ms ease;
 }
-.pw-demo-plan:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.pw-demo-plan:hover { background: var(--pw-brand); }
 .pw-demo-plan > span { display: grid; flex: 1; min-width: 0; gap: 2px; }
-.pw-demo-plan strong { font-size: 15px; font-weight: 620; }
+.pw-demo-plan strong { font-size: 15px; font-weight: 600; }
 .pw-demo-plan small { color: var(--text-muted); font-size: 13px; }
-.pw-demo-plan > svg { flex: none; color: var(--text-muted); }
+.pw-demo-plan > svg { flex: none; color: var(--text-muted); transition: transform 200ms var(--ease-out), color 200ms var(--ease-out); }
+.pw-demo-plan:hover > svg { color: var(--pw-ink); transform: translateX(3px); }
 .pw-app .state-msg {
   width: min(calc(100% - 2 * var(--pw-gutter)), 620px);
   min-height: 0;
   margin-block: 28px;
-  padding: 32px var(--pw-gutter);
-  border: 1px solid var(--border);
+  padding: 36px var(--pw-gutter);
   border-radius: var(--pw-radius);
-  background: var(--surface);
+  background: var(--pw-frame);
+  box-shadow: var(--pw-shadow);
 }
-.pw-app .sheet__title { font-weight: 650; letter-spacing: -0.035em; }
-.pw-app .sheet__title:focus, .pw-card h2:focus { outline: none; }
+.pw-app .state-msg__icon { background: var(--pw-brand); color: var(--pw-ink); }
+.pw-app .sheet { border-radius: 28px; box-shadow: var(--pw-shadow-float), var(--shadow); }
+.pw-app .sheet__title { font-weight: 560; letter-spacing: -0.04em; }
+.pw-app .sheet__title:focus, .pw-card h2:focus, .pw-app :is(h1, h2)[tabindex='-1']:focus { outline: none; }
+.pw-app .popover { border: 0; border-radius: 22px; box-shadow: var(--pw-shadow-float), var(--shadow); }
+
+/* ---------------------------------------------------------------- controls */
+/* Buttons are pills. Primary: a solid fill lit from the top. Secondary: a see-through tint. Ghost: bare until hover. */
+.pw-app .btn {
+  border: 0;
+  border-radius: var(--radius-full);
+  font-weight: 550;
+  transition: transform var(--dur-press) var(--ease-out), background-color 180ms ease, box-shadow 180ms ease, opacity 150ms ease;
+}
+.pw-app .btn--primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 92%, #fff), var(--primary));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(4 8 15 / 0.16), 0 10px 22px -12px color-mix(in srgb, var(--primary) 70%, transparent);
+}
+.pw-app :is(.btn--secondary, .btn--danger) { background: var(--pw-tint); box-shadow: var(--pw-lift); }
+.pw-app .btn--danger { color: var(--danger); }
+@media (hover: hover) and (pointer: fine) {
+  .pw-app .btn--primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--primary-hover) 90%, #fff), var(--primary-hover));
+  }
+  .pw-app :is(.btn--secondary, .btn--ghost):hover:not(:disabled) { background: var(--pw-tint-hover); }
+  .pw-app .btn--danger:hover:not(:disabled) { background: var(--danger-soft); }
+}
+/* The inverse-hover pills keep their wipe; only the resting shape changes. */
+.pw-app .btn--secondary.pill-fx { --fx-edge: transparent; }
+
+/* Fields sit in a well, sunk a little; inside a well they turn to the frame colour. */
+.pw-app :is(.cr-input, .olink__input, .pn-input input, .pn-input select, .cr-duration select) {
+  border: 0;
+  border-radius: var(--pw-radius-control);
+  background: var(--pw-well);
+  box-shadow: var(--pw-sunk);
+}
+.pw-app :is(.olink__input, .pn-input input, .pn-input select):focus { background: var(--pw-well); }
+.pw-app :is(.olink__input, .pn-input input, .pn-input select, .cr-duration select):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.pw-app .olink__input[aria-invalid], .pw-app .cr-input--error { box-shadow: var(--pw-sunk), inset 0 0 0 1.5px var(--danger); }
 
 @media (max-width: 767px) {
   .pw-page { gap: 16px; padding-block: 20px 32px; }
 }
+
+/* The wallet menu and the QR frame follow the same rules: wells and pills, no outlines. */
+.pw-app .wallet-option { border: 0; border-radius: 16px; }
+.pw-app .wallet-option--installed { background: var(--pw-well); }
+.pw-app .wallet-option__tag { border: 0; border-radius: var(--radius-full); background: var(--pw-frame); box-shadow: var(--pw-shadow); }
+@media (hover: hover) and (pointer: fine) {
+  .pw-app .wallet-option:hover { background: var(--pw-well); }
+  .pw-app .wallet-option--installed:hover { background: var(--pw-brand); }
+  .pw-app .wallet-option--installed:hover .wallet-option__tag { background: var(--primary); color: var(--on-primary); }
+}
+.pw-app .wallet-option--installed:focus-visible .wallet-option__tag { background: var(--primary); color: var(--on-primary); }
+.pw-app .wallet-panel__addr { border-radius: var(--radius-full); background: var(--pw-well); box-shadow: var(--pw-sunk); }
+.pw-app .qr-frame--button { border: 0; border-radius: 22px; background: var(--pw-frame); box-shadow: var(--pw-shadow); }
+.pw-app .qr-frame--button[data-copy-state="copied"] { box-shadow: var(--pw-shadow), inset 0 0 0 1.5px var(--accent-text); }

@@ -2,6 +2,7 @@
 import type { Address, Hash } from 'viem';
 import { callbackProxies } from '../../lib/pusaka/chains';
 import { recordedLoops, recordedPlan } from '../../lib/pusaka/recordedDemo';
+import { heirColor } from '../../lib/format';
 import type { LoopKind, Network } from '../../lib/pusaka/types';
 import { EMPTY_FAMILY, faraid, type Family } from '../create/faraid';
 
@@ -31,6 +32,9 @@ export const LOOP_TITLES: Record<LoopKind, string> = {
 
 export const LOOP_ORDER: LoopKind[] = ['vault', 'heartbeat', 'claim', 'payout', 'satellite'];
 
+/** Chain names short enough for a label on a drawing. */
+export const CHAIN_SHORT: Record<Network, string> = { base: 'Base', unichain: 'Unichain', lasna: 'Lasna' };
+
 /** The run starts with the Base registration; every other time is seconds after it. */
 export const RUN_START = recordedLoops.vault.origin.timestamp;
 
@@ -52,6 +56,11 @@ export const RUN_LENGTH = RUN_EVENTS[RUN_EVENTS.length - 1].at;
 
 /** Seconds between the Base payout and the Unichain payout in the recorded run. */
 export const PAYOUT_GAP = recordedLoops.satellite.callback.timestamp - recordedLoops.payout.callback.timestamp;
+
+/** Seconds as minutes and seconds, the way the run's timeline shows them: 275 is "4:35". */
+export function clock(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
 
 /** Seconds from a loop's first transaction to its callback. */
 export function loopSeconds(loop: LoopKind) {
@@ -76,4 +85,14 @@ export function recordedSplit(): SplitPart[] {
 /** "42.5%", with no trailing zeros. */
 export function percent(share: number) {
   return `${Number((share * 100).toFixed(2))}%`;
+}
+
+export interface PayoutPart extends SplitPart { color: string }
+
+/** The recorded payout in the order it is paid, the bequest first, in the colours the plan page uses. */
+export function recordedParts(): PayoutPart[] {
+  return [
+    { label: 'Bequest', share: RECORDED_BEQUEST, color: 'var(--gold)' },
+    ...recordedSplit().map((part, index) => ({ ...part, color: heirColor(index) })),
+  ];
 }

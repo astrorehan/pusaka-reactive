@@ -6,7 +6,8 @@ import { shortAddress } from '../../lib/format';
 import { REPO_URL } from '../../lib/links';
 import { planPath } from '../../lib/pusaka/paths';
 import { recordedLoops, recordedPlan } from '../../lib/pusaka/recordedDemo';
-import { CONTRACTS, LOOP_ORDER, LOOP_TITLES, PROXIES } from './evidence';
+import type { Network } from '../../lib/pusaka/types';
+import { CONTRACTS, LOOP_ORDER, LOOP_TITLES, PAYOUT_GAP, PROXIES, RUN_EVENTS, RUN_START, clock, percent, recordedParts } from './evidence';
 import { mapLinks, plainText } from './inline';
 
 export type VisualId =
@@ -43,6 +44,110 @@ const addressLink = (chain: keyof typeof networks, address: `0x${string}`) =>
   `[\`${short(address)}\`](${addressUrl(chain, address)})`;
 const txLink = (hop: { chain: keyof typeof networks; hash: `0x${string}` }) =>
   `[${networks[hop.chain].label}](${transactionUrl(hop.chain, hop.hash)})`;
+const andList = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+const tableMarkdown = (head: string[], rows: string[][]) => blockMarkdown({ kind: 'table', head, rows });
+
+// ---------------------------------------------------------------- what the drawings say
+// visuals.tsx draws these. The same words become each drawing's Markdown, for Copy Markdown and search.
+
+/** The setup wizard, one step at a time. */
+export const SETUP_STEPS = [
+  {
+    title: 'Heirs and shares',
+    text: 'Add up to 12 heirs by address, with an optional name that stays in your browser. Split the estate equally, set custom shares that add up to 100%, or describe the family and let the **faraid** template work out each share, for up to 10 heirs.',
+  },
+  {
+    title: 'Safety and timing',
+    text: 'Name three trusted contacts: two of them together can open a claim early, but they can never move funds. Then pick a waiting time, how long you must stay inactive before a claim can open, and a review period, how long a claim stays open before the payout.',
+  },
+  {
+    title: 'Review and fund',
+    text: 'One Base transaction creates the plan, funds the Base vault, sets aside a fee reserve for Reactive’s callbacks and fixes the address of your Unichain vault. A wallet can have one active plan at a time.',
+  },
+];
+
+/** The key under the proof-of-life clock, one line per numbered pin. */
+export const CLOCK_NOTES = [
+  'You are active. Reactive sends a heartbeat and the waiting time starts again.',
+  'For one twentieth of the waiting time, Reactive sends no second heartbeat. It still notes activity in the gap and waits for it before opening a claim.',
+  'Your next activity after the gap sends another heartbeat. The waiting time restarts and the old deadline no longer counts.',
+  'The deadline. If no activity reaches the plan before it, a claim can open.',
+];
+
+export type PlanState = 'active' | 'claim' | 'paid' | 'closed';
+
+/** The plan's four states by the names the app shows, with the name each has in `PusakaPlan`. */
+export const PLAN_STATES: Record<PlanState, { name: string; code: string; sub: string }> = {
+  active: { name: 'Active', code: 'Active', sub: 'The waiting time runs' },
+  claim: { name: 'Claim open', code: 'Triggered', sub: 'The review period runs' },
+  paid: { name: 'Paid out', code: 'Distributed', sub: 'Final' },
+  closed: { name: 'Closed', code: 'Cancelled', sub: 'Final' },
+};
+
+export type PlanMoveId = 'opens' | 'stops' | 'pays' | 'closes';
+
+/** Every way a plan moves from one state to another. */
+export const PLAN_MOVES: { id: PlanMoveId; from: PlanState; to: PlanState; text: string }[] = [
+  { id: 'opens', from: 'active', to: 'claim', text: 'The deadline passes, or 2 of 3 trusted contacts confirm.' },
+  { id: 'stops', from: 'claim', to: 'active', text: 'The owner is active before the review ends.' },
+  { id: 'pays', from: 'claim', to: 'paid', text: 'The review ends and `finalize()` pays every heir.' },
+  { id: 'closes', from: 'active', to: 'closed', text: 'The owner closes the plan with `cancel()`.' },
+];
+
+/** How often Reactive's cron ticks, by how far away the next deadline is (`SLOW_WINDOW` and `FAST_WINDOW`). */
+export const CRON_STEPS = [
+  { when: 'More than 8 hours away', every: '3 hours', short: '3 h', cron: 'Cron10000' },
+  { when: 'Within 8 hours', every: '18 minutes', short: '18 min', cron: 'Cron1000' },
+  { when: 'Within the last 20 minutes', every: '2 minutes', short: '2 min', cron: 'Cron100' },
+];
+
+/** Deposit or pledge, compared aspect by aspect. */
+export const HOLDINGS = {
+  ways: { deposit: { name: 'Deposit', assets: 'ETH' }, pledge: { name: 'Pledge', assets: 'WETH or USDC' } },
+  rows: [
+    { aspect: 'Where it sits', deposit: 'In the vault, ready for the payout.', pledge: 'In your wallet. The app asks you to approve the vault instead of moving it.' },
+    { aspect: 'Proof of life', deposit: 'A deposit counts.', pledge: 'Approving does not. Spending it counts, like any outgoing transfer.' },
+    { aspect: 'Taking it back', deposit: 'Withdraw it while the plan is active.', pledge: 'Spend it, or revoke the approval, at any time.' },
+    { aspect: 'At the payout', deposit: 'Split between the heirs with the rest of the estate.', pledge: 'The vault collects the smaller of the approval and your balance, and splits it. A revoked or failing pledge is skipped and never blocks the payout.' },
+  ],
+};
+
+export type Helper = 'Anyone' | 'Owner' | 'Reactive' | 'That heir';
+
+/** The public way forward for every automatic step. */
+export const FALLBACKS: { stall: string; who: Helper; call: string; chains: Network[]; where: string; button?: string }[] = [
+  { stall: 'The claim does not open after the deadline', who: 'Anyone', call: 'triggerPublic()', chains: ['base'], where: 'on Base', button: 'Open the claim' },
+  { stall: 'The payout does not run after the review', who: 'Anyone', call: 'finalizePublic()', chains: ['base'], where: 'on Base', button: 'Finalize payout' },
+  { stall: 'The Unichain payout callback fails', who: 'Anyone', call: 'retrySatellite(plan)', chains: ['lasna'], where: 'on Lasna' },
+  { stall: 'The vault callback never arrives', who: 'Owner', call: 'SatelliteFactory.createVault()', chains: ['unichain'], where: 'on Unichain' },
+  { stall: 'A plan event misses Lasna', who: 'Reactive', call: 'syncPlan()', chains: ['base'], where: 'on Base, on a later tick' },
+  { stall: 'Transfers stop counting', who: 'Anyone', call: 'repairSubscriptions(plan)', chains: ['lasna'], where: 'on Lasna' },
+  { stall: 'A transfer to an heir fails', who: 'That heir', call: 'withdrawDeferred()', chains: ['base', 'unichain'], where: 'on the vault' },
+];
+
+const SPLIT = recordedParts();
+const PAID = { base: recordedLoops.payout.callback, unichain: recordedLoops.satellite.callback };
+
+const visuals = {
+  setup: SETUP_STEPS.map((step, index) => `${index + 1}. **${step.title}.** ${step.text}`).join('\n'),
+  split: `In the recorded plan, a ${percent(SPLIT[0].share)} bequest is paid first. Then faraid splits the rest: ${andList(SPLIT.slice(1).map((part) => `${part.label.toLowerCase()} ${percent(part.share)}`))} of the estate.`,
+  clock: CLOCK_NOTES.map((note, index) => `${index + 1}. ${note}`).join('\n'),
+  states: PLAN_MOVES.map((move) => `- **${PLAN_STATES[move.from].name}** → **${PLAN_STATES[move.to].name}**: ${move.text}`).join('\n'),
+  cron: tableMarkdown(['Next deadline', 'Cron', 'A tick about every'], CRON_STEPS.map((step) => [step.when, `\`${step.cron}\``, step.every])),
+  fanout: `In the recorded run, Base paid every heir at ${clock(PAID.base.timestamp - RUN_START)} and Unichain paid the same shares ${PAYOUT_GAP} seconds later: ${txLink(PAID.base)}, ${txLink(PAID.unichain)}.`,
+  holdings: tableMarkdown(
+    ['', `**${HOLDINGS.ways.deposit.name}** ${HOLDINGS.ways.deposit.assets}`, `**${HOLDINGS.ways.pledge.name}** ${HOLDINGS.ways.pledge.assets}`],
+    HOLDINGS.rows.map((row) => [row.aspect, row.deposit, row.pledge]),
+  ),
+  fallbacks: tableMarkdown(['If this stalls', 'Who', 'Call'], FALLBACKS.map((row) => [
+    row.stall, row.who, `\`${row.call}\` ${row.where}${row.button ? `, the **${row.button}** button` : ''}`,
+  ])),
+  contracts: [
+    tableMarkdown(['Contract', 'Network', 'Address'], CONTRACTS.map(({ name, chain, address, note }) => [`**${name}**: ${note}`, networks[chain].label, addressLink(chain, address)])),
+    `Callback proxies: ${andList(PROXIES.map(({ chain, address }) => `${networks[chain].label} ${addressLink(chain, address)}`))}.`,
+  ].join('\n\n'),
+  run: RUN_EVENTS.map((event) => `- **${clock(event.at)}** ${event.label}: ${txLink(event)}`).join('\n'),
+};
 
 export const CHAPTERS: Chapter[] = [
   {
@@ -58,15 +163,9 @@ export const CHAPTERS: Chapter[] = [
         title: 'Create a plan',
         blocks: [
           { kind: 'p', text: 'The setup wizard has three steps and ends with one transaction on Base Sepolia. You never have to sign anything on Unichain.' },
-          {
-            kind: 'steps',
-            items: [
-              '**Heirs and shares.** Add up to 12 heirs by address, with an optional name that stays in your browser. Split the estate equally, set custom shares that add up to 100%, or describe the family and let the **faraid** template work out each share, for up to 10 heirs.',
-              '**Safety and timing.** Name three trusted contacts: two of them together can open a claim early, but they can never move funds. Then pick a waiting time, how long you must stay inactive before a claim can open, and a review period, how long a claim stays open before the payout.',
-              '**Review and fund.** One Base transaction creates the plan, funds the Base vault, sets aside a fee reserve for Reactive’s callbacks and fixes the address of your Unichain vault. A wallet can have one active plan at a time.',
-            ],
-          },
+          { kind: 'visual', visual: 'setup-steps', md: visuals.setup },
           { kind: 'p', text: 'You can add a **bequest** to anyone, up to one third of the estate. It is paid first and the heirs split the rest. Each heir must receive at least 0.01% of the estate. Shares are stored as exact fractions, and any rounding leftover goes to the last heir.' },
+          { kind: 'visual', visual: 'split', md: visuals.split },
           { kind: 'p', text: 'Both periods must be at least 60 seconds. **Use demo preset** sets 2 minutes of waiting and 1 minute of review for testing. Keep **Link a Unichain Sepolia vault** on to get a second vault with the same split.' },
           { kind: 'note', text: 'After you sign, the plan page shows the Unichain vault as **Pending** for a few seconds, until Reactive creates it. You can send funds to that address right away; anything sent early is kept.' },
           { kind: 'p', text: 'Then share each heir’s link from the plan page, or let heirs find the plan under [Plans for me](/for-me), and live normally: [ordinary activity keeps the plan waiting](#proof-of-life).' },
@@ -90,6 +189,7 @@ export const CHAPTERS: Chapter[] = [
           },
           { kind: 'p', text: 'Reactive watches the allowlisted tokens and your vaults on both chains. When it sees your activity, it calls `heartbeat()` on the Base plan, which restarts the waiting time from the moment of the activity. Base checks the timestamp itself, so a late or repeated callback can never move the deadline backwards.' },
           { kind: 'p', text: 'To keep fees low, Reactive sends at most one heartbeat per twentieth of the waiting time. That gap is never shorter than one minute (`MIN_HEARTBEAT_INTERVAL`) or longer than one day (`MAX_HEARTBEAT_INTERVAL`). Activity inside the gap still postpones the next inactivity check, and during an open claim the first proof of life skips the gap.' },
+          { kind: 'visual', visual: 'heartbeat-clock', md: visuals.clock },
           { kind: 'p', text: '**Check in** on Base calls `PusakaPlan.checkIn()` directly, with no Reactive hop, and so does a deposit into the Base vault. On Unichain, `SatelliteVault.checkIn()` and deposits emit `OwnerActive`, and Reactive relays it to Base like a transfer.' },
           { kind: 'note', text: 'Each hop appears on the plan’s [Activity](/activity) page with its transaction on every chain.' },
         ],
@@ -106,7 +206,9 @@ export const CHAPTERS: Chapter[] = [
               '**Trusted contacts.** Two of the three contacts confirm on the plan page with `confirmWitness()` while the plan is active. The claim opens with the second confirmation.',
             ],
           },
-          { kind: 'p', text: 'Reactive checks deadlines on a cron that slows down when nothing is due: about every 3 hours (`Cron10000`) while the next deadline is more than 8 hours away, about every 18 minutes (`Cron1000`) within 8 hours, and about every 2 minutes (`Cron100`) within the last 20 minutes.' },
+          { kind: 'visual', visual: 'claim-states', md: visuals.states },
+          { kind: 'p', text: 'Reactive checks deadlines on one cron for every plan. It ticks rarely while the next deadline is far away, so waiting costs little, and more often as the deadline gets close.' },
+          { kind: 'visual', visual: 'cron-cadence', md: visuals.cron },
           { kind: 'p', text: 'While a claim is open, the owner can stop it with **Stop claim** (a check-in) or with any proof of life that reaches Base before the review ends. The plan then returns to active, contact confirmations reset and the waiting time starts again.' },
           { kind: 'p', text: 'When the review ends, the next tick asks the plan to pay out. Once the review has ended, the claim can no longer be stopped.' },
           { kind: 'note', text: 'If automation is ever late, anyone can press **Open the claim** after the deadline (`triggerPublic()`), or finalize the payout after the review (`finalizePublic()`). Both calls check the same timestamps as Reactive’s callbacks.' },
@@ -125,6 +227,7 @@ export const CHAPTERS: Chapter[] = [
               '**Unichain follows.** Reactive sees `Distributed` and calls `payout()` on the Unichain vault, which pays the same shares.',
             ],
           },
+          { kind: 'visual', visual: 'payout-fanout', md: visuals.fanout },
           { kind: 'p', text: 'Each vault pays the ETH it holds, tokens deposited into it and tokens pledged from the owner’s wallet. The bequest is taken first, then the heirs split the rest.' },
           { kind: 'p', text: 'Heirs do nothing. Payments arrive at the addresses in the plan, with no gas, no wallet connection and no claim transaction. To follow a plan, an heir can open the link the owner shared, or connect a wallet and open [Plans for me](/for-me). The heir page shows the expected or received amount on each chain.' },
           { kind: 'note', text: 'If a transfer to an heir fails, for example because the address is a contract that rejects ETH, the vault records the amount as deferred and the heir withdraws it later with `withdrawDeferred()`. One failing heir never blocks the others.' },
@@ -200,14 +303,8 @@ export const CHAPTERS: Chapter[] = [
         id: 'deposit-or-pledge',
         title: 'Deposit or pledge',
         blocks: [
-          {
-            kind: 'list',
-            items: [
-              '**Deposit** ETH into a vault from the plan page. Deposits also count as proof of life.',
-              '**Pledge** WETH or USDC instead of moving it: the app asks you to approve the vault. At payout the vault collects the smaller of the approval and your balance, and splits it with the rest of the estate.',
-            ],
-          },
-          { kind: 'p', text: 'Pledged tokens stay yours. You can spend them, and you can revoke the approval at any time. A revoked or failing pledge is skipped and never blocks the payout.' },
+          { kind: 'p', text: 'Funds reach a payout in one of two ways.' },
+          { kind: 'visual', visual: 'deposit-pledge', md: visuals.holdings },
           { kind: 'p', text: 'The allowlisted tokens are WETH (`0x4200…0006`) and Circle’s test USDC, on each chain.' },
         ],
       },
@@ -271,19 +368,7 @@ export const CHAPTERS: Chapter[] = [
         title: 'If something stalls',
         blocks: [
           { kind: 'p', text: 'Reactive is the fast path, never the only one. Each automatic step has a public call with the same checks.' },
-          {
-            kind: 'table',
-            head: ['If this stalls', 'Who', 'Call'],
-            rows: [
-              ['The claim does not open after the deadline', 'Anyone', '`triggerPublic()` on Base, the **Open the claim** button'],
-              ['The payout does not run after the review', 'Anyone', '`finalizePublic()` on Base, the **Finalize payout** button'],
-              ['The Unichain payout callback fails', 'Anyone', '`retrySatellite(plan)` on Lasna'],
-              ['The vault callback never arrives', 'Owner', '`SatelliteFactory.createVault()` on Unichain'],
-              ['A plan event misses Lasna', 'Reactive', '`syncPlan()` on Base, on a later tick'],
-              ['Transfers stop counting', 'Anyone', '`repairSubscriptions(plan)` on Lasna'],
-              ['A transfer to an heir fails', 'That heir', '`withdrawDeferred()` on the vault'],
-            ],
-          },
+          { kind: 'visual', visual: 'fallbacks', md: visuals.fallbacks },
         ],
       },
       {
@@ -316,12 +401,7 @@ export const CHAPTERS: Chapter[] = [
         id: 'deployed-contracts',
         title: 'Deployed contracts',
         blocks: [
-          {
-            kind: 'table',
-            head: ['Contract', 'Network', 'Address'],
-            rows: CONTRACTS.map(({ name, chain, address, note }) => [`**${name}**: ${note}`, networks[chain].label, addressLink(chain, address)]),
-          },
-          { kind: 'p', text: `Callback proxies: Base Sepolia ${addressLink('base', PROXIES[0].address)}, Unichain Sepolia ${addressLink('unichain', PROXIES[1].address)}.` },
+          { kind: 'visual', visual: 'contracts', md: visuals.contracts },
         ],
       },
       {
@@ -329,6 +409,8 @@ export const CHAPTERS: Chapter[] = [
         title: 'The recorded run',
         blocks: [
           { kind: 'p', text: `A faraid split between a wife, a son, a daughter and a mother, with a 10% bequest, a 180-second waiting time and a 120-second review. ETH and pledged USDC were paid on both chains. [Open the recorded plan](${planPath(recordedPlan)}).` },
+          { kind: 'visual', visual: 'recorded-run', md: visuals.run },
+          { kind: 'p', text: 'Every hop of every loop, on each chain:' },
           {
             kind: 'table',
             head: ['Loop', 'Origin', 'Reactive', 'Callback'],

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHAPTERS, SECTIONS, chapterMarkdown, idFromHash, matchSections, sectionFromHash, type Block } from './chapters';
-import { PAYOUT_GAP, RUN_EVENTS } from './evidence';
+import { CHAPTERS, FALLBACKS, SECTIONS, chapterMarkdown, idFromHash, matchSections, sectionFromHash, type Block, type VisualId } from './chapters';
+import { PAYOUT_GAP, RECORDED_BEQUEST, RUN_EVENTS, clock, percent, recordedParts } from './evidence';
 import { inlineTokens, mapLinks, plainText } from './inline';
 import { LEGACY_SLUGS, legacyDocsPath } from './legacySlugs';
 
@@ -169,3 +169,49 @@ describe('recorded run', () => {
     expect(PAYOUT_GAP).toBe(3);
   });
 });
+
+describe('drawings', () => {
+  const visual = (id: VisualId) => {
+    const found = SECTIONS.flatMap((section) => section.blocks.map((block) => ({ section: section.id, block })))
+      .filter(({ block }) => block.kind === 'visual' && block.visual === id);
+    expect(found, id).toHaveLength(1);
+    const [{ section, block }] = found;
+    return { section, md: block.kind === 'visual' ? block.md : '' };
+  };
+
+  it('places each drawing once, in the section it explains', () => {
+    expect(visual('setup-steps').section).toBe('create-a-plan');
+    expect(visual('split').section).toBe('create-a-plan');
+    expect(visual('heartbeat-clock').section).toBe('proof-of-life');
+    expect(visual('claim-states').section).toBe('claims-and-review');
+    expect(visual('cron-cadence').section).toBe('claims-and-review');
+    expect(visual('payout-fanout').section).toBe('payouts');
+    expect(visual('deposit-pledge').section).toBe('deposit-or-pledge');
+    expect(visual('fallbacks').section).toBe('fallbacks');
+    expect(visual('contracts').section).toBe('deployed-contracts');
+    expect(visual('recorded-run').section).toBe('recorded-run');
+  });
+
+  it('splits the whole estate, the bequest first', () => {
+    const parts = recordedParts();
+    expect(parts[0]).toMatchObject({ label: 'Bequest', share: RECORDED_BEQUEST });
+    expect(parts.reduce((sum, part) => sum + part.share, 0)).toBeCloseTo(1, 12);
+    expect(parts.map((part) => percent(part.share))).toEqual(['10%', '11.25%', '15%', '42.5%', '21.25%']);
+    expect(visual('split').md).toContain('a 10% bequest is paid first. Then faraid splits the rest: wife 11.25%, mother 15%, son 42.5% and daughter 21.25% of the estate.');
+  });
+
+  it('keeps the Markdown of every drawing in step with its data', () => {
+    expect(visual('fallbacks').md.split('\n')).toHaveLength(FALLBACKS.length + 2);
+    expect(visual('fallbacks').md).toContain('| `retrySatellite(plan)` on Lasna |');
+    expect(visual('payout-fanout').md).toContain(`${PAYOUT_GAP} seconds later`);
+    expect(visual('payout-fanout').md.match(/\]\(https:/g)).toHaveLength(2);
+    expect(visual('cron-cadence').md).toContain('| Within the last 20 minutes | `Cron100` | 2 minutes |');
+    const run = visual('recorded-run').md.split('\n');
+    expect(run).toHaveLength(RUN_EVENTS.length);
+    run.forEach((line, index) => expect(line.startsWith(`- **${clock(RUN_EVENTS[index].at)}** ${RUN_EVENTS[index].label}: [`), line).toBe(true));
+    expect(run.every((line) => /\]\(https:\/\/\S+\)$/.test(line))).toBe(true);
+    expect(clock(0)).toBe('0:00');
+    expect(clock(490)).toBe('8:10');
+  });
+});
+

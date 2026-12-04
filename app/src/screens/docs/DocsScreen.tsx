@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ButtonLink } from '../../components/Button';
+import { REPO_URL } from '../../lib/links';
 import { HomeFooter } from '../home/HomeFooter';
 import { Blueprint } from './Blueprint';
 import { idFromHash } from './chapters';
@@ -39,6 +41,24 @@ function useHashSettle() {
   }, [hash, key]);
 }
 
+/** The way out of the docs: make a plan, watch the demo, or read the code. */
+function TryIt() {
+  return (
+    <section className="docs-try" aria-labelledby="try-title">
+      <div className="docs-try__copy">
+        <p className="docs-kicker">/ Try it</p>
+        <h2 className="docs-heading" id="try-title">Make a plan on testnet, or watch one run first.</h2>
+        <p>The demo plays a whole plan in your browser. A real plan needs test ETH on Base Sepolia and one transaction.</p>
+      </div>
+      <div className="docs-try__btns">
+        <ButtonLink to="/new" size="lg" className="pill-fx btn--gold-shine">Create a plan <ArrowRight aria-hidden /></ButtonLink>
+        <ButtonLink to="/demo" variant="secondary" size="lg" className="pill-fx">Watch the demo</ButtonLink>
+        <ButtonLink href={REPO_URL} external variant="ghost" size="lg">GitHub <ArrowUpRight aria-hidden /></ButtonLink>
+      </div>
+    </section>
+  );
+}
+
 export function DocsScreen() {
   useEffect(() => { document.title = 'Docs · Pusaka'; }, []);
   useHashSettle();
@@ -66,6 +86,7 @@ export function DocsScreen() {
         <PlanAnatomy />
         <Blueprint />
         <Reader />
+        <TryIt />
       </div>
       <HomeFooter />
     </>

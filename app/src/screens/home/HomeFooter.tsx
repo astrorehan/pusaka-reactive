@@ -22,7 +22,7 @@ export function HomeFooter({ scene = false }: { scene?: boolean }) {
           </div>
           <div className="hfoot__col">
             <p className="hfoot__label">Project</p>
-            <Link to="/how-it-works">How it works</Link>
+            <Link to="/docs">Docs</Link>
             <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
             <a href={BUILDATHON_URL} target="_blank" rel="noreferrer">Reactive Omni Buildathon</a>
           </div>

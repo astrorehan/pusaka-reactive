@@ -1,9 +1,14 @@
-import { createBrowserRouter, createHashRouter, type RouteObject } from 'react-router-dom';
+import { createBrowserRouter, createHashRouter, redirect, type RouteObject } from 'react-router-dom';
 import { FirstLoad, RouteError } from './components/RouteStates';
 import { BASE } from './lib/asset';
+import { legacyDocsLoader } from './screens/docs/legacySlugs';
 import { NotFoundScreen } from './screens/NotFoundScreen';
 
 const routes: RouteObject[] = [
+  // Old addresses of the docs: the overview page and one page per topic, now anchors on /docs.
+  // The loaders always redirect, so the empty component never shows.
+  { path: 'how-it-works', loader: () => redirect('/docs'), Component: FirstLoad, HydrateFallback: FirstLoad },
+  { path: 'docs/:page', loader: legacyDocsLoader, Component: FirstLoad, HydrateFallback: FirstLoad },
   {
     lazy: async () => ({ Component: (await import('./screens/workspace/WorkspacePlanLayout')).WorkspacePlanLayout }),
     HydrateFallback: FirstLoad,
@@ -27,7 +32,7 @@ const routes: RouteObject[] = [
     ErrorBoundary: RouteError,
     children: [
       { index: true, lazy: async () => ({ Component: (await import('./screens/home/HomeScreen')).HomeScreen }) },
-      { path: 'how-it-works', lazy: async () => ({ Component: (await import('./screens/home/HowItWorksScreen')).HowItWorksScreen }) },
+      { path: 'docs', lazy: async () => ({ Component: (await import('./screens/docs/DocsScreen')).DocsScreen }) },
       { path: '*', Component: NotFoundScreen },
     ],
   },

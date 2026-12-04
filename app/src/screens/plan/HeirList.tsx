@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { formatEther } from 'viem';
 import { ChainGlyph } from '../../components/ChainMark';
@@ -8,15 +8,57 @@ import { formatEth, heirColor, sharePercent, shortAddress } from '../../lib/form
 import { networks } from '../../lib/pusaka/chains';
 import { MAX_BEQUEST_SHARE, WAD } from '../../lib/pusaka/math';
 import { absolutePlanLink, heirPath } from '../../lib/pusaka/paths';
-import type { Plan } from '../../lib/pusaka/types';
-import { ShareFlower } from '../home/ShareFlower';
+import type { Heir, Plan } from '../../lib/pusaka/types';
+import { HeirBloom } from './HeirBloom';
 import { knownHeirName } from './planLabels';
 import { heirChainPayments, vaultBequestPayment } from './payoutMath';
+
+function PaymentChips({ plan, heir, index }: { plan: Plan; heir: Heir; index: number }) {
+  return (
+    <>
+      {heirChainPayments(plan, heir, index).map((entry) => (
+        <span
+          key={entry.chain}
+          className={`pn-heir-chip${entry.settled ? '' : ' pn-heir-chip--pending'}`}
+          title={entry.amount !== null ? `${networks[entry.chain].label}: ${formatEther(entry.amount)} ETH` : `${networks[entry.chain].label}: ${entry.settled ? 'Allocated' : 'Pending'}`}
+        >
+          <ChainGlyph chain={entry.chain} size={13} />
+          <span className="num">
+            {entry.settled
+              ? (entry.amount !== null ? formatEth(entry.amount) : 'Paid')
+              : 'Pending'}
+          </span>
+          {entry.deferred && <span className="pn-heir-chip__tag">Deferred</span>}
+        </span>
+      ))}
+    </>
+  );
+}
 
 export function HeirList({ plan }: { plan: Plan }) {
   const total = plan.heirs.reduce((sum, heir) => sum + heir.share, 0n);
   const [active, setActive] = useState<number | null>(null);
+  const navigate = useNavigate();
   const distributed = plan.status === 'distributed';
+  const names = plan.heirs.map((heir) => knownHeirName(plan, heir) ?? shortAddress(heir.address));
+  const hot = active !== null ? plan.heirs[active] : undefined;
+  const caption = hot && active !== null ? (
+    <>
+      <p className="hb-cap-title">
+        <span className="hb-cap-dot" style={{ background: heirColor(active), color: heirColor(active) }} aria-hidden />
+        {names[active]}
+        <span className="num">{sharePercent(hot.share, total)}%</span>
+      </p>
+      {distributed
+        ? <span className="hb-cap-chips"><PaymentChips plan={plan} heir={hot} index={active} /></span>
+        : <p className="hb-cap-note">{plan.bequest ? 'of what remains after the bequest' : 'of the estate'}, on every chain · click to open</p>}
+    </>
+  ) : (
+    <>
+      <p className="hb-cap-title">{distributed ? 'Paid to every heir, in these shares' : `${plan.heirs.length} ${plan.heirs.length === 1 ? 'heir shares' : 'heirs share'} this plan`}</p>
+      <p className="hb-cap-note">Point at a petal or a name to see a share.</p>
+    </>
+  );
 
   return (
     <section className="pn-card pn-heirs" aria-labelledby="heirs-title">
@@ -24,16 +66,16 @@ export function HeirList({ plan }: { plan: Plan }) {
         <h2 id="heirs-title">{distributed ? 'Heir allocations' : 'Heirs and shares'}</h2>
         <span className="muted">{plan.heirs.length} {plan.heirs.length === 1 ? 'heir' : 'heirs'}</span>
       </div>
-      <div className="pn-heirs__graphic" aria-hidden>
-        <ShareFlower
-          heirs={plan.heirs.map((heir) => ({ share: Number(heir.share), name: knownHeirName(plan, heir) ?? '' }))}
-          size={distributed ? 114 : 100}
-          activeIndex={active}
-          bloom
-        />
-      </div>
+      <HeirBloom
+        heirs={plan.heirs.map((heir, index) => ({ name: names[index], share: Number(heir.share), percent: `${sharePercent(heir.share, total)}%` }))}
+        active={active}
+        settled={distributed}
+        onActive={setActive}
+        onSelect={(index) => navigate(heirPath(plan.id, plan.heirs[index].address))}
+        caption={caption}
+      />
 
-      {distributed && total > 0n && (
+      {total > 0n && (
         <div className="pn-split-bar" role="img" aria-label="Proportional estate split across heirs">
           {plan.heirs.map((heir, index) => {
             const pct = Number((heir.share * 10_000n) / total) / 100;
@@ -44,6 +86,8 @@ export function HeirList({ plan }: { plan: Plan }) {
                 key={heir.address}
                 className={`pn-split-bar__seg${isActive ? ' is-active' : ''}${isDimmed ? ' is-dim' : ''}`}
                 style={{ flexGrow: Math.max(1, pct), background: heirColor(index) }}
+                onPointerEnter={() => setActive(index)}
+                onPointerLeave={() => setActive(null)}
               />
             );
           })}
@@ -85,12 +129,11 @@ export function HeirList({ plan }: { plan: Plan }) {
           const known = knownHeirName(plan, heir);
           const name = known ?? shortAddress(heir.address);
           const path = heirPath(plan.id, heir.address);
-          const chainShares = distributed ? heirChainPayments(plan, heir, index) : [];
           return (
             <li key={heir.address} className={`pn-heir${distributed ? ' pn-heir--settled' : ''}`}>
               <Link
                 to={path}
-                className="pn-heir__link"
+                className={`pn-heir__link${active === index ? ' is-active' : ''}`}
                 aria-label={`Open heir view for ${name}`}
                 onFocus={() => setActive(index)}
                 onBlur={() => setActive(null)}
@@ -101,24 +144,8 @@ export function HeirList({ plan }: { plan: Plan }) {
                 <span className="pn-heir__who">
                   <strong className={known ? undefined : 'mono'} title={known ? undefined : heir.address}>{name}</strong>
                   {known && <span className="mono muted" title={heir.address}>{shortAddress(heir.address)}</span>}
-                  {distributed && chainShares.length > 0 && (
-                    <span className="pn-heir__chips">
-                      {chainShares.map((entry) => (
-                        <span
-                          key={entry.chain}
-                          className={`pn-heir-chip${entry.settled ? '' : ' pn-heir-chip--pending'}`}
-                          title={entry.amount !== null ? `${networks[entry.chain].label}: ${formatEther(entry.amount)} ETH` : `${networks[entry.chain].label}: ${entry.settled ? 'Allocated' : 'Pending'}`}
-                        >
-                          <ChainGlyph chain={entry.chain} size={13} />
-                          <span className="num">
-                            {entry.settled
-                              ? (entry.amount !== null ? formatEth(entry.amount) : 'Paid')
-                              : 'Pending'}
-                          </span>
-                          {entry.deferred && <span className="pn-heir-chip__tag">Deferred</span>}
-                        </span>
-                      ))}
-                    </span>
+                  {distributed && plan.vaults.length > 0 && (
+                    <span className="pn-heir__chips"><PaymentChips plan={plan} heir={heir} index={index} /></span>
                   )}
                 </span>
                 <strong className="num">{sharePercent(heir.share, total)}%</strong>

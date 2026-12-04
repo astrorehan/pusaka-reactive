@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, ScrollRestoration, useLocation, useMatch, useMatches } from 'react-router-dom';
 import {
-  ArrowUpRight, ChevronRight, CircleHelp, FlaskConical, History, Inbox, Menu, Moon,
+  ArrowUpRight, BookOpen, ChevronRight, FlaskConical, History, Inbox, Menu, Moon,
   PanelLeftClose, PanelLeftOpen, Plus, Search, ShieldCheck, Sun, X,
 } from 'lucide-react';
 import { Logo } from '../../components/Logo';
@@ -88,8 +88,8 @@ function Sidebar({ current, activity, dark, rail = false, drawer = false, deskto
             title="Demo" onClick={onNavigate}>
             <FlaskConical aria-hidden /><span className="pw-nav-label">Demo</span>
           </Link>
-          <Link to="/how-it-works" className="pw-nav-link" title="How it works" onClick={onNavigate}>
-            <CircleHelp aria-hidden /><span className="pw-nav-label">How it works</span>
+          <Link to="/docs" className="pw-nav-link" title="Docs" onClick={onNavigate}>
+            <BookOpen aria-hidden /><span className="pw-nav-label">Docs</span>
           </Link>
           <a href={`${REPO_URL}#readme`} target="_blank" rel="noreferrer" className="pw-nav-link"
             title="Need help? Open the project README" onClick={onNavigate}>

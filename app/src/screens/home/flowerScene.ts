@@ -37,6 +37,9 @@ const GREETING_LENGTH = 1.7;
 const ACTIVE_FRAME_MS = 1000 / 60;
 const SETTLE_FRAME_MS = 1000 / 30;
 const REFLECTION_INTERVAL = 1 / 24;
+// The living scene keeps animating for a minute after it starts, after any pointer activity and each time it comes
+// back into view; only then does it rest on a still frame until the next of those.
+const ACTIVE_WINDOW_MS = 60_000;
 
 // Use coarser texture mip levels as the landscape recedes, without blurring the foreground render.
 const blurBias = (strength: number) => strength * 0.3;
@@ -848,7 +851,7 @@ export function mountFlowerScene(host: HTMLElement, reducedMotion: boolean, onCo
   }
 
   function interact(prompt = false) {
-    activeUntil = performance.now() + 160;
+    activeUntil = Math.max(activeUntil, performance.now() + ACTIVE_WINDOW_MS);
     if (prompt) immediate = true;
     wake();
   }
@@ -1010,7 +1013,10 @@ export function mountFlowerScene(host: HTMLElement, reducedMotion: boolean, onCo
 
   function updateVisibility() {
     if (canDraw()) {
-      if (!reducedMotion) onScroll();
+      if (!reducedMotion) {
+        activeUntil = Math.max(activeUntil, performance.now() + ACTIVE_WINDOW_MS);
+        onScroll();
+      }
       refresh();
     } else {
       resetPointer();
@@ -1073,6 +1079,7 @@ export function mountFlowerScene(host: HTMLElement, reducedMotion: boolean, onCo
     started = true;
     // A greeting once the scene is live: the petals open once in a swell of light and a ring leaves the stem.
     if (!reducedMotion) {
+      activeUntil = performance.now() + ACTIVE_WINDOW_MS;
       bloomAt = 0.25;
       ring(0.02, 0, 1);
       onScroll();

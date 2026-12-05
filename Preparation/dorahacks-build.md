@@ -74,7 +74,7 @@ payout.
   | Claim | `0x5b5398bb748de2a9665349baa88dfc216e4a88acd7f47c55c3121555399acc0b` | `0x6bcb4db0ee1c84ed0e5e49904ebb33f8c1705d525166c85a314cec4cc078e384` | `0x7fe6f7f24c26a4cbc51b262ebe677250ad1b0de82494d429cd423565c12438c2` |
   | Payout | `0x8736fc11fc133abb14b3f9d478f0ff9439680d1398e7c0dbf376bea04fa4a4b8` | `0xa1c90d3eb0f69e91517948e644986d7446d3b827afee2781773c53c1e18fb6e6` | `0x5b175920f8e4c8f5684abee8a34343b75aac2bd1e0bc349c5ab3c6bbbf5a1c6b` |
   | Cross-chain payout | `0x5b175920f8e4c8f5684abee8a34343b75aac2bd1e0bc349c5ab3c6bbbf5a1c6b` | `0x7209fce95ece041ecf54fd1de6e22a8c735ce7b94d492295d70c543a3d9b37ab` | `0xdf4f8075fb0662d39f8d68afcb829f17d5ec848170169327e2879f5e41a7c053` |
-- [x] **Demo video artifact and duration:** [YouTube](https://youtu.be/yb8kCEI-mPE) · [Preparation/demo-video.mp4](demo-video.mp4), 2 min 38 sec.
+- [x] **Demo video artifact and duration:** [YouTube](https://youtu.be/yb8kCEI-mPE) · [X](https://x.com/astrorehan_/status/2129077196367299043), 2 min 38 sec.
 - [x] **Official deadline:** 5 Dec 2026, 20:00 UTC (6 Dec 2026, 03:00 WIB).
 - [x] **Judge replay URL:** [pusaka.space/demo](https://pusaka.space/demo).
 

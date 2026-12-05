@@ -48,6 +48,7 @@ assert.deepEqual(recordedLoops.payout.callback, recordedLoops.satellite.origin,
 
 // The demo film shows a second plan, run live in one take on 4 Dec 2026 (Preparation/demo-video-script.md).
 const videoDuration = '2 min 38 sec';
+const videoUrl = 'https://youtu.be/yb8kCEI-mPE';
 const filmRun = {
   plan: '0x89e16785fD3C3E38f873caEC5BDcDf0170e4190a',
   legs: [
@@ -158,7 +159,7 @@ function checkSubmissionChecklist(content, lines) {
 
   assert.match(section, /\*\*Demo video artifact and duration:\*\*/,
     'Missing demo video checklist entry');
-  assert(section.includes('](demo-video.mp4)'), 'Submission checklist must link the demo video artifact');
+  assert(section.includes(`](${videoUrl})`), 'Submission checklist must link the demo video on YouTube');
   assert(section.includes(videoDuration), `Submission checklist must state the demo duration (${videoDuration})`);
 
   assert.match(section, /\*\*Official deadline:\*\*/, 'Missing official deadline checklist entry');
@@ -173,7 +174,7 @@ function checkSubmissionChecklist(content, lines) {
 function checkVideoRow(lines) {
   const rows = lines.filter((line) => line.startsWith('| **Demo video** |'));
   assert.equal(rows.length, 1, 'Expected one demo video row');
-  assert(rows[0].includes('](Preparation/demo-video.mp4)'), 'The demo video row must link the video artifact');
+  assert(rows[0].includes(`](${videoUrl})`), 'The demo video row must link the demo video on YouTube');
   assert(rows[0].includes(videoDuration), `The demo video row must state the duration (${videoDuration})`);
 }
 

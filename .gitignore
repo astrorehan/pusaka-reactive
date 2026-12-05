@@ -4,3 +4,6 @@ Preparation/
 .env
 .env.*
 !.env.example
+
+# Demo film workspace (raw footage, renders, node_modules)
+artifacts/

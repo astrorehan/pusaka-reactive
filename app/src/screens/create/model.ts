@@ -98,6 +98,17 @@ export function fillExample(draft: Draft): Draft {
   return { ...filled, heirs: demoHeirs.map((heir) => ({ ...newHeir(), name: heir.name, address: heir.address, percent: String(heir.share) })) };
 }
 
+/** Fills only the family shape for a real plan. Wallet addresses must come from the real people. */
+export function fillFamilyExample(draft: Draft): Draft {
+  if (draft.mode !== 'faraid') return draft;
+  const family = faraid(draft.family).ok ? draft.family : EXAMPLE_FAMILY;
+  const result = faraid(family);
+  const contacts = result.ok ? Object.fromEntries(result.heirs.map(({ key, label }) => [
+    key, { name: draft.contacts[key]?.name || label, address: '' },
+  ])) : draft.contacts;
+  return { ...draft, family, contacts };
+}
+
 /** Which parts of a draft still hold example values: addresses nobody owns, or test timing of under an hour. */
 export function exampleParts(draft: Draft, resolved: Resolved) {
   return {

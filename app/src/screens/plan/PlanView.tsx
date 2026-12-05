@@ -127,7 +127,7 @@ function clockDetail(plan: Plan, owner: boolean) {
   if (plan.status === 'review') {
     const why = plan.claimReason === 'contacts' ? 'Two trusted contacts confirmed, so the payout countdown has started'
       : `${owner ? 'You' : 'The owner'} showed no sign of life for ${countdown(plan.waitingPeriod).phrase}, so the payout countdown has started`;
-    return `${why} (the claim is open). If ${owner ? 'you don’t' : 'nobody'} stop it, the heirs are paid when it ends.`;
+    return `${why} (the claim is open). If ${owner ? 'you don’t stop it' : 'nobody stops it'}, the heirs are paid when it ends.`;
   }
   if (plan.status === 'active') return `Any sign of life from ${who} starts this countdown again.`;
   if (plan.status === 'distributed') return 'Base Sepolia finished allocating the estate.';

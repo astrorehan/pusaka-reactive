@@ -44,8 +44,8 @@ export function StepSettings({ draft, update, vis, demo }: Props) {
             <h2 id="timing-title" tabIndex={-1}>Plan timing</h2>
             <p>How long the plan waits for a sign of life, and how long you get to cancel once the payout countdown starts. Many people choose 6 to 12 months, then 1 to 4 weeks.</p>
           </div>
-          <Button type="button" variant="secondary" onClick={() => update(demoTiming)}
-            title="Sets a 2-minute wait and a 1-minute review, to watch a whole payout on the test network">Quick test timing</Button>
+          {demo && <Button type="button" variant="secondary" onClick={() => update(demoTiming)}
+            title="Sets a 2-minute wait and a 1-minute review, to watch a whole payout on the test network">Quick test timing</Button>}
         </header>
         <div className="pw-timing-fields">
           <div>

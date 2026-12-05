@@ -7,7 +7,7 @@ import type { SplitMode } from '../../lib/pusaka/types';
 import { FARAID_MAX_HEIRS, type Family } from './faraid';
 import { Field } from './Field';
 import { Notice, Stepper, Toggle } from './Bits';
-import { equalPercents, exampleParts, fillExample, formatHundredths, MAX_HEIRS, newHeir, resolve, SPLIT_LABELS, type Draft, type Resolved, type Vis } from './model';
+import { equalPercents, exampleParts, fillExample, fillFamilyExample, formatHundredths, MAX_HEIRS, newHeir, resolve, SPLIT_LABELS, type Draft, type Resolved, type Vis } from './model';
 
 interface Props {
   draft: Draft;
@@ -168,7 +168,9 @@ export function StepHeirs({ draft, update, resolved, vis, demo }: Props) {
       {mode === 'faraid' && resolved.heirs.length === 0 && (
         <div className="pw-setup-example">
           <p className="pw-fine">New to faraid? Start from an example family and change it to match yours.</p>
-          <Button type="button" variant="secondary" onClick={() => update(fillExample)}>{demo ? 'Fill with an example family' : 'Fill test example'}</Button>
+          <Button type="button" variant="secondary" onClick={() => update(demo ? fillExample : fillFamilyExample)}>
+            {demo ? 'Fill with an example family' : 'Fill example family'}
+          </Button>
         </div>
       )}
 
@@ -180,10 +182,9 @@ export function StepHeirs({ draft, update, resolved, vis, demo }: Props) {
               <p>Paste each heir’s wallet address: 0x followed by 40 letters and numbers, the same on Base and Unichain. Names are optional and stay in this browser.</p>
               <HelpLink topic="address" newTab>What’s a wallet address?</HelpLink>
             </div>
-            <Button type="button" variant="secondary" onClick={() => update(fillExample)}
-              title={demo ? undefined : 'Example heirs, contacts and funding, with a 2-minute wait and a 1-minute review'}>
-              {demo ? 'Fill with example heirs' : 'Fill test example'}
-            </Button>
+            {demo && <Button type="button" variant="secondary" onClick={() => update(fillExample)}>
+              Fill with example heirs
+            </Button>}
           </header>
           {example && (
             <Notice tone="danger" title="These are example addresses">

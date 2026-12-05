@@ -13,6 +13,12 @@ import {SatelliteVault} from "./SatelliteVault.sol";
 contract PusakaReactive is AbstractReactive {
     using Heap for Heap.Uint256Heap;
 
+    enum TerminalRequestState {
+        NotQueued,
+        PostRejected,
+        PostAccepted
+    }
+
     /// @notice Heartbeat callbacks are spaced by 1/20 of the plan's waiting time, between these bounds.
     uint64 public constant MIN_HEARTBEAT_INTERVAL = 1 minutes;
     uint64 public constant MAX_HEARTBEAT_INTERVAL = 1 days;
@@ -90,6 +96,7 @@ contract PusakaReactive is AbstractReactive {
     mapping(address => Activity) private _activity;
     mapping(address => mapping(uint256 => uint256)) private _lastTransfer;
     mapping(address => mapping(uint64 => bool)) private _withdrawalQueued;
+    mapping(address => TerminalRequestState) private _terminalRequest;
     Heap.Uint256Heap private _queue;
 
     event RegistryBound(address indexed registry, address indexed satelliteFactory);
@@ -154,7 +161,10 @@ contract PusakaReactive is AbstractReactive {
     /// @notice Queues a terminal satellite callback again after the destination's fee debt has cleared.
     function retrySatellite(address plan) external {
         Watch storage watch = watches[plan];
-        if (watch.satellite == address(0) || _isLive(watch)) revert NoSatelliteAction();
+        if (
+            watch.satellite == address(0) || _isLive(watch)
+                || _terminalRequest[plan] == TerminalRequestState.PostAccepted
+        ) revert NoSatelliteAction();
         if (!_sendTerminal(plan, watch)) revert RequestFailed();
     }
 
@@ -396,18 +406,23 @@ contract PusakaReactive is AbstractReactive {
         if (livePlans == 0) _queue.clear();
         bool unsubscribeOwner = watchedPlan[watch.owner] == plan;
         if (unsubscribeOwner) delete watchedPlan[watch.owner];
-        if (watch.satellite != address(0)) _sendTerminal(plan, watch);
+        if (watch.satellite != address(0) && _terminalRequest[plan] != TerminalRequestState.PostAccepted) {
+            _sendTerminal(plan, watch);
+        }
         _updateCron();
         _planSubscriptions(plan, watch.satellite != address(0), false);
         if (unsubscribeOwner) _tokenSubscriptions(watch.owner, false);
     }
 
     function _sendTerminal(address plan, Watch storage watch) private returns (bool) {
+        if (_terminalRequest[plan] == TerminalRequestState.PostAccepted) return false;
         bool distributed = watch.status == PusakaPlan.Status.Distributed;
         bytes memory payload = distributed
             ? abi.encodeCall(SatelliteVault.payout, (address(0), watch.planId, watch.distributionHash))
             : abi.encodeCall(SatelliteVault.release, (address(0), watch.planId, watch.distributionHash));
-        return _post(plan, Network.UNICHAIN, watch.satellite, distributed ? PAYOUT_GAS : CALLBACK_GAS, payload);
+        bool queued = _post(plan, Network.UNICHAIN, watch.satellite, distributed ? PAYOUT_GAS : CALLBACK_GAS, payload);
+        _terminalRequest[plan] = queued ? TerminalRequestState.PostAccepted : TerminalRequestState.PostRejected;
+        return queued;
     }
 
     function _tick() private {

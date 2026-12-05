@@ -28,6 +28,7 @@ import { SharePanel } from './SharePanel';
 import { countdown, formatClock, formatDateTime } from './time';
 import { useTimeline, type usePlan } from './usePlan';
 import { VaultList } from './VaultList';
+import { canAccessSubmittedAction, resolvePlanPermissions, type PlanPermissions } from './planPermissions';
 
 const healthLabels: Record<ReactiveHealthState, string> = {
   healthy: 'Working',
@@ -255,7 +256,7 @@ interface Submitted {
   label: string;
 }
 
-function submittedActions(plan: Plan) {
+function submittedActions(plan: Plan, permissions: PlanPermissions) {
   if (plan.demo) return [];
   const actions: Submitted[] = [
     { action: 'checkIn', network: 'base', label: 'Check-in' },
@@ -284,7 +285,7 @@ function submittedActions(plan: Plan) {
       );
     }
   }
-  return actions.filter(({ action, network }) => pendingAction(plan, action, network));
+  return actions.filter(({ action, network }) => canAccessSubmittedAction(permissions, action) && pendingAction(plan, action, network));
 }
 
 export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof usePlan> }) {
@@ -296,16 +297,20 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
   const [demoIssue, setDemoIssue] = useState<string | null>(null);
   /** The heir pointed at in the share flower, the heir list or a vault; the others light the same heir. */
   const [heirFocus, setHeirFocus] = useState<number | null>(null);
-  const owner = plan.demo || (!!address && isAddressEqual(address, plan.owner));
   /** The guided example everyone shares, as opposed to a demo plan made with Create a plan. */
   const example = plan.id === 'demo';
   const witness = !!address && plan.witnesses.some((contact) => isAddressEqual(address, contact.address) && contact.confirmed !== true);
-  const canManage = owner || !address;
-  const canCheckIn = canManage && actionAvailable(plan, 'checkIn', view.now);
-  const canFinalize = actionAvailable(plan, 'finalizePayout', view.now);
-  const canOpenClaim = actionAvailable(plan, 'openClaim', view.now);
-  const canConfirm = (plan.demo || witness || !address) && plan.status === 'active';
-  const pending = submittedActions(plan);
+  const permissions = resolvePlanPermissions({
+    demo: plan.demo, address, owner: plan.owner, witness, status: plan.status, now: view.now,
+    deadline: plan.deadline, reviewDeadline: reviewDeadline(plan),
+  });
+  const owner = permissions.isOwner;
+  const canManage = permissions.canManage;
+  const canCheckIn = permissions.canCheckIn && actionAvailable(plan, 'checkIn', view.now);
+  const canFinalize = permissions.canFinalize && actionAvailable(plan, 'finalizePayout', view.now);
+  const canOpenClaim = permissions.canOpenClaim && actionAvailable(plan, 'openClaim', view.now);
+  const canConfirm = permissions.canConfirm;
+  const pending = submittedActions(plan, permissions);
   const distributed = plan.status === 'distributed';
   const showHealth = !plan.demo && (plan.status === 'active' || plan.status === 'review');
   const monitor = useQuery({
@@ -396,10 +401,10 @@ export function PlanView({ plan, view }: { plan: Plan; view: ReturnType<typeof u
       ) : (
         <>
           <div className="pn-columns">
-            <Clock plan={plan} now={view.now} owner={owner} onCheckIn={canCheckIn ? () => openAction('checkIn') : undefined}
+            <Clock plan={plan} now={view.now} owner={permissions.isOwner} onCheckIn={canCheckIn ? () => openAction('checkIn') : undefined}
               onFinalize={canFinalize ? () => openAction('finalizePayout') : undefined}
               onOpenClaim={canOpenClaim ? () => openAction('openClaim') : undefined}>
-              {latest && <ReactivePulse key={latest.id} trace={latest} demo={plan.demo} owner={owner} />}
+              {latest && <ReactivePulse key={latest.id} trace={latest} demo={plan.demo} owner={permissions.isOwner} />}
               {showHealth && <ReactiveStatus health={health} checking={monitor.isPending} refreshing={monitor.isFetching}
                 onRefresh={() => { void monitor.refetch(); }} />}
             </Clock>

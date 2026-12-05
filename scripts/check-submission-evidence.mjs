@@ -27,11 +27,11 @@ const deployment = [
 ];
 
 const loops = [
-  { kind: 'vault', table: 'Vault on Unichain', deck: 'Vault on Unichain', video: 'Vault on Unichain' },
-  { kind: 'heartbeat', table: 'Proof of life', deck: 'Proof of life', video: 'Proof of life' },
-  { kind: 'claim', table: 'Claim', deck: 'Inactivity claim', video: 'Inactivity claim' },
-  { kind: 'payout', table: 'Payout', deck: 'Payout on Base', video: 'Base payout' },
-  { kind: 'satellite', table: 'Cross-chain payout', deck: 'Payout continues on Unichain', video: 'Unichain payout' },
+  { kind: 'vault', table: 'Vault on Unichain', deck: 'Vault on Unichain' },
+  { kind: 'heartbeat', table: 'Proof of life', deck: 'Proof of life' },
+  { kind: 'claim', table: 'Claim', deck: 'Inactivity claim' },
+  { kind: 'payout', table: 'Payout', deck: 'Payout on Base' },
+  { kind: 'satellite', table: 'Cross-chain payout', deck: 'Payout continues on Unichain' },
 ].map((loop) => ({
   ...loop,
   legs: ['origin', 'reactive', 'callback'].map((role) => ({
@@ -46,10 +46,30 @@ assert.equal(hashes.size, 14, 'The recorded run must contain 14 distinct transac
 assert.deepEqual(recordedLoops.payout.callback, recordedLoops.satellite.origin,
   'The Base payout callback must also be the Unichain payout origin');
 
+// The demo film shows a second plan, run live in one take on 4 Dec 2026 (Preparation/demo-video-script.md).
+const videoDuration = '2 min 38 sec';
+const filmRun = {
+  plan: '0x89e16785fD3C3E38f873caEC5BDcDf0170e4190a',
+  legs: [
+    ['Plan registered and funded', 'base', '0xa517c31e64e49d0e144dbad0e939fe66a94d1489e79c834b4030ec68b28951fa'],
+    ['Vault built by Reactive', 'unichain', '0xc1d9a9179af74f14e572b8bb3d2f97f3dfbe34279632cccb825bfd352a6ff842'],
+    ['USDC pledged', 'unichain', '0xe6f499dcef2644e0adca15a97e45623150f7de64727489d6a7310e21de32e392'],
+    ['0.5 USDC sent to Account 2', 'unichain', '0xfd934ad0e60df4ef0f9d133aa3530b00ed745ad1f054994ab08c40cea93760ab'],
+    ['Clock restarted by Reactive', 'base', '0x2f120f7c236fb38ac61fa91144a1250358a9f4fab995f9aaaadb27ab1958fd68'],
+    ['Claim opened by Reactive', 'base', '0x423e64a675e27eb874613bc6de5e5fc63f9b278a780d10af5bcea3db61b7b110'],
+    ['Heirs paid on Base', 'base', '0x73a77a1028152df04315df7040b5087eafee8a0db20d7ff256df64481aec5322'],
+    ['Reactive\'s reaction to the Base payout', 'lasna', '0x3dd86a2c57068af59f549068098c4abb2ff1dfc65bb1bfcb87078a244a3d449e'],
+    ['Heirs paid on Unichain', 'unichain', '0x7fa34effd1762cea324d28a3b84ac91c2eccff3bcadd4b6595cd814a0c6ea974'],
+  ].map(([role, chain, hash]) => ({ role, chain, hash })),
+};
+const filmHashes = new Set(filmRun.legs.map(({ hash }) => hash.toLowerCase()));
+assert.equal(filmHashes.size, filmRun.legs.length, 'The film run must list distinct transactions');
+assert(![...filmHashes].some((hash) => hashes.has(hash)), 'The film run and the recorded run must not share transactions');
+
 const files = [
   ['README.md', 'table'],
   ['Preparation/dorahacks-build.md', 'table'],
-  ['Preparation/demo-video-script.md', 'video'],
+  ['Preparation/demo-video-script.md', 'film'],
   ['Preparation/pitch-deck.md', 'deck'],
 ];
 
@@ -67,7 +87,7 @@ function txLinks(content) {
   return links(content).filter(({ url }) => url.pathname.startsWith('/tx/'));
 }
 
-function videoSection(lines, title) {
+function markdownSection(lines, title) {
   const start = lines.indexOf(`## ${title}`);
   assert(start >= 0, `Missing ${title} section`);
   const end = lines.findIndex((line, index) => index > start && line.startsWith('## '));
@@ -110,7 +130,7 @@ function checkDeployment(lines, file) {
 }
 
 function checkSubmissionChecklist(content, lines) {
-  const section = videoSection(lines, 'Submission checklist');
+  const section = markdownSection(lines, 'Submission checklist');
   const repository = 'https://github.com/astrorehan/pusaka-reactive';
   const replay = 'https://pusaka.space/demo';
 
@@ -139,7 +159,7 @@ function checkSubmissionChecklist(content, lines) {
   assert.match(section, /\*\*Demo video artifact and duration:\*\*/,
     'Missing demo video checklist entry');
   assert(section.includes('](demo-video.mp4)'), 'Submission checklist must link the demo video artifact');
-  assert.match(section, /\b1 min 37 sec\b/, 'Submission checklist must state the demo duration');
+  assert(section.includes(videoDuration), `Submission checklist must state the demo duration (${videoDuration})`);
 
   assert.match(section, /\*\*Official deadline:\*\*/, 'Missing official deadline checklist entry');
   assert(section.includes('5 Dec 2026, 20:00 UTC (6 Dec 2026, 03:00 WIB)'),
@@ -148,6 +168,13 @@ function checkSubmissionChecklist(content, lines) {
   assert.match(section, /\*\*Judge replay URL:\*\*/, 'Missing judge replay checklist entry');
   assert(links(section).some(({ url }) => url.href === replay),
     `Submission checklist must link to ${replay}`);
+}
+
+function checkVideoRow(lines) {
+  const rows = lines.filter((line) => line.startsWith('| **Demo video** |'));
+  assert.equal(rows.length, 1, 'Expected one demo video row');
+  assert(rows[0].includes('](Preparation/demo-video.mp4)'), 'The demo video row must link the video artifact');
+  assert(rows[0].includes(videoDuration), `The demo video row must state the duration (${videoDuration})`);
 }
 
 function checkDocument(content, file, layout) {
@@ -162,40 +189,43 @@ function checkDocument(content, file, layout) {
     assert.equal(address.toLowerCase(), recordedPlan.toLowerCase(), `Plan links must point to ${recordedPlan}`);
   }
 
-  const combinedPayout = layout === 'video' && lines.includes('## Payout on both chains');
   for (const loop of loops) {
-    if (combinedPayout && (loop.kind === 'payout' || loop.kind === 'satellite')) continue;
     const title = loop[layout];
     const prefix = layout === 'deck' ? `- **${title}.**` : `| ${title} |`;
-    const group = layout === 'video' ? videoSection(lines, title) : lines.find((line) => line.startsWith(prefix));
+    const group = lines.find((line) => line.startsWith(prefix));
     assert(group, `Missing ${title} evidence`);
     checkSequence(group, loop.legs, title);
   }
-  if (combinedPayout) {
-    const title = 'Payout on both chains';
-    // The Base receipt serves as both the payout callback and the satellite origin in this sequence.
-    const payout = loops.find((loop) => loop.kind === 'payout');
-    const satellite = loops.find((loop) => loop.kind === 'satellite');
-    checkSequence(videoSection(lines, title), [...payout.legs, ...satellite.legs.slice(1)], title);
-  }
-
-  const fallbackCount = layout === 'video' ? 1 : 0;
-  if (fallbackCount) {
-    const fallback = txLinks(videoSection(lines, 'Recording fallbacks'));
-    assert.equal(fallback.length, fallbackCount, 'Expected a Blockscout fallback for the Base heartbeat');
-    const heartbeat = recordedLoops.heartbeat.callback;
-    checkLeg(fallback[0], { ...heartbeat, role: 'callback' },
-      'Recording fallbacks', [chains.base.explorers[1]]);
-  }
-  const expectedCount = legs.length + fallbackCount - (combinedPayout ? 1 : 0);
-  assert.equal(txLinks(content).length, expectedCount, 'Unexpected transaction links outside the five loops');
+  assert.equal(txLinks(content).length, legs.length, 'Unexpected transaction links outside the five loops');
   if (layout === 'table') checkDeployment(lines, file);
+  if (file === 'README.md') checkVideoRow(lines);
   if (file === 'Preparation/dorahacks-build.md') checkSubmissionChecklist(content, lines);
+}
+
+// The film's script cites the live run it shows, in the order it happens, and the same runtime as the README.
+function checkFilmScript(content) {
+  const obsolete = content.match(superseded);
+  assert(!obsolete, `Superseded run identifier ${obsolete?.[0]}`);
+  assert(content.includes(`**Runtime ${videoDuration}.**`), `The video script must state its runtime (${videoDuration})`);
+  for (const [hash] of content.matchAll(/\b0x[\da-f]{64}\b/gi)) {
+    assert(filmHashes.has(hash.toLowerCase()), `Transaction ${hash} is outside the filmed run`);
+  }
+  const plans = Array.from(content.matchAll(/\/plan\/(0x[\da-f]{40})\b/gi), ([, address]) => address.toLowerCase());
+  assert(plans.length > 0, 'The video script must link the filmed plan');
+  for (const address of plans) {
+    assert.equal(address, filmRun.plan.toLowerCase(), `Plan links must point to ${filmRun.plan}`);
+  }
+  checkSequence(content, filmRun.legs, 'The filmed run');
 }
 
 for (const [file, layout] of files) {
   try {
     const content = readFileSync(new URL(file, root), 'utf8');
+    if (layout === 'film') {
+      checkFilmScript(content);
+      console.log(`${file}: filmed run, ${filmRun.legs.length} transactions, runtime ${videoDuration}`);
+      continue;
+    }
     checkDocument(content, file, layout);
     const addresses = layout === 'table' ? `, ${deployment.length} deployment addresses` : '';
     console.log(`${file}: ${legs.length} legs, ${hashes.size} distinct transactions${addresses}`);

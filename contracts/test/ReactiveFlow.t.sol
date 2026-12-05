@@ -407,6 +407,11 @@ contract ReactiveFlowTest is Test {
             address(satellite),
             SatelliteVault.release.selector
         );
+        vm.recordLogs();
+        vm.prank(KEEPER);
+        vm.expectRevert(PusakaReactive.NoSatelliteAction.selector);
+        reactive.retrySatellite(address(plan));
+        assertEq(vm.getRecordedLogs().length, 0);
         _deliver(release);
         assertEq(uint8(satellite.status()), uint8(SatelliteVault.Status.Released));
         vm.prank(OWNER);
@@ -457,6 +462,12 @@ contract ReactiveFlowTest is Test {
         );
         vm.prank(KEEPER);
         reactive.retrySatellite(address(plan));
+
+        vm.recordLogs();
+        vm.prank(KEEPER);
+        vm.expectRevert(PusakaReactive.NoSatelliteAction.selector);
+        reactive.retrySatellite(address(plan));
+        assertEq(vm.getRecordedLogs().length, 0);
 
         vm.startPrank(Network.UNICHAIN_PROXY);
         satellite.payout(address(reactive), plan.planId(), plan.distributionHash());
